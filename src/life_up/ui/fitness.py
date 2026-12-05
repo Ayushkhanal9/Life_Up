@@ -24,6 +24,13 @@ def build_fitness(app) -> ft.Control:
     weight = _weight_card(app)
     sync = _sync_card(app)
     app.reveal(tiles, cal, day_card, pt, energy, weight, sync)
+    if app.mobile:  # phone: one card under another
+        return ft.Column(
+            [tiles, cal, day_card, pt, energy, weight, sync, ft.Container(height=8)],
+            spacing=14,
+            expand=True,
+            scroll=ft.ScrollMode.AUTO,
+        )
     return ft.Column(
         [
             tiles,
@@ -69,7 +76,7 @@ def _tiles(app) -> ft.Control:
                 spacing=12,
             ),
             padding=14,
-            expand=True,
+            expand=not app.mobile,
             radius=18,
         )
 
@@ -84,7 +91,7 @@ def _tiles(app) -> ft.Control:
         weight_value = f"{latest:.1f} lb"
     else:
         weight_value, weight_note = "--", "Log your weight below"
-    return ft.Row(
+    return (ft.Column if app.mobile else ft.Row)(
         [
             tile(
                 ft.Icons.FITNESS_CENTER_ROUNDED,
@@ -102,7 +109,7 @@ def _tiles(app) -> ft.Control:
             ),
             tile(ft.Icons.MONITOR_WEIGHT_ROUNDED, t.ACCENT_2, "Weight", weight_value, weight_note),
         ],
-        spacing=14,
+        spacing=12 if app.mobile else 14,
     )
 
 
@@ -127,9 +134,11 @@ def _calendar_card(app, month: tuple[int, int], selected: date) -> ft.Control:
         app.ui_state["fit_day"] = d
         app.refresh()
 
+    cell_w = 40 if app.mobile else 46
+
     def cell(d: date | None) -> ft.Control:
         if d is None:
-            return ft.Container(width=46, height=42)
+            return ft.Container(width=cell_w, height=42)
         info = days.get(d)
         kind = info.kind if info else None
         bg, gradient, text_color = None, None, t.TEXT_DIM
@@ -158,7 +167,7 @@ def _calendar_card(app, month: tuple[int, int], selected: date) -> ft.Control:
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 alignment=ft.MainAxisAlignment.CENTER,
             ),
-            width=46,
+            width=cell_w,
             height=42,
             border_radius=10,
             bgcolor=None if gradient else (bg or ft.Colors.with_opacity(0.04, "#FFFFFF")),
@@ -237,7 +246,7 @@ def _calendar_card(app, month: tuple[int, int], selected: date) -> ft.Control:
             ],
             spacing=8,
         ),
-        padding=18,
+        padding=None if app.mobile else 18,
     )
 
 
@@ -250,7 +259,8 @@ def _day_card(app, day: date) -> ft.Control:
     name = t.text_field("Workout, e.g. Push day, Run", expand=True)
     kind = ft.Dropdown(
         value="lifting",
-        width=130,
+        width=None if app.mobile else 130,
+        expand=app.mobile,
         dense=True,
         border_radius=14,
         filled=True,
@@ -330,7 +340,11 @@ def _day_card(app, day: date) -> ft.Control:
             [
                 t.section_header(ft.Icons.FITNESS_CENTER_ROUNDED, f"Workouts · {heading}", t.LIFT_RED),
                 *(rows or [t.dim("No workouts logged for this day.")]),
-                ft.Row([name, kind, minutes, kcal, t.add_button(add)]),
+                *(
+                    [ft.Row([name, t.add_button(add)]), ft.Row([kind, minutes, kcal], spacing=8)]
+                    if app.mobile
+                    else [ft.Row([name, kind, minutes, kcal, t.add_button(add)])]
+                ),
                 t.dim(
                     "XP: 1 per workout minute (max 120 a day). Apple Watch workouts show up here after a sync.",
                     11,
@@ -338,7 +352,7 @@ def _day_card(app, day: date) -> ft.Control:
             ],
             spacing=10,
         ),
-        expand=True,
+        expand=not app.mobile,
     )
 
 
@@ -417,7 +431,7 @@ def _pt_card(app, day: date) -> ft.Control:
             ],
             spacing=10,
         ),
-        expand=True,
+        expand=not app.mobile,
     )
 
 
@@ -462,15 +476,17 @@ def _energy_card(app) -> ft.Control:
 
     today = days[-1]
     active = t.text_field(
-        "Active",
-        width=120,
+        "kcal",
+        width=None if app.mobile else 120,
+        expand=app.mobile,
         label="Active kcal",
         value=str(int(today.active)) if today.active else None,
         input_filter=ft.NumbersOnlyInputFilter(),
     )
     basal = t.text_field(
-        "Resting",
-        width=120,
+        "kcal",
+        width=None if app.mobile else 120,
+        expand=app.mobile,
         label="Resting kcal",
         value=str(int(today.basal)) if today.basal else None,
         input_filter=ft.NumbersOnlyInputFilter(),
@@ -503,13 +519,14 @@ def _energy_card(app) -> ft.Control:
                     f"Average active: {int(avg_active)} kcal a day. XP: 10 per 100 active kcal (max 50).", 11
                 ),
                 ft.Row(
-                    [t.dim("Today by hand:", 12), active, basal, ft.FilledButton("Save", on_click=save)],
+                    ([] if app.mobile else [t.dim("Today by hand:", 12)])
+                    + [active, basal, ft.FilledButton("Save", on_click=save)],
                     spacing=8,
                 ),
             ],
             spacing=10,
         ),
-        expand=True,
+        expand=not app.mobile,
     )
 
 
@@ -608,6 +625,7 @@ def _weight_card(app) -> ft.Control:
         chart.update()
 
     chart.on_resize = lambda e: draw(e.width, e.height)
+    log_row = ft.Row([field, ft.FilledButton("Log", on_click=save)], spacing=8)
     return t.glass(
         ft.Column(
             [
@@ -615,9 +633,10 @@ def _weight_card(app) -> ft.Control:
                     ft.Icons.MONITOR_WEIGHT_ROUNDED,
                     "Weight, 90 days",
                     t.ACCENT_2,
-                    ft.Row([field, ft.FilledButton("Log", on_click=save)], spacing=8),
+                    None if app.mobile else log_row,
                 ),
                 chart,
+                *([log_row] if app.mobile else []),
             ],
             spacing=10,
         )
@@ -628,6 +647,8 @@ def _weight_card(app) -> ft.Control:
 
 
 def _sync_card(app) -> ft.Control:
+    if app.healthkit:
+        return _iphone_sync_card(app)
     folder = app.health_inbox
     last = app.ui_state.get("last_sync")
     status = f"Last sync: {last:%b %d, %I:%M %p}" if last else "Not synced yet this session"
@@ -636,10 +657,11 @@ def _sync_card(app) -> ft.Control:
             [
                 t.section_header(
                     ft.Icons.WATCH_ROUNDED,
-                    "Apple Watch / Apple Health sync",
+                    "Apple Health sync" if app.mobile else "Apple Watch / Apple Health sync",
                     t.ACCENT,
-                    t.pill(status, t.ACCENT),
+                    None if app.mobile else t.pill(status, t.ACCENT),
                 ),
+                *([t.pill(status, t.ACCENT)] if app.mobile else []),
                 t.dim(
                     "Apple doesn't let Mac apps read Health directly, so your iPhone sends files. "
                     "Life Up checks this folder every few minutes and imports anything new:",
@@ -665,10 +687,42 @@ def _sync_card(app) -> ft.Control:
                         ),
                     ],
                     spacing=10,
+                    run_spacing=10,
+                    wrap=True,
                 ),
                 t.dim(
                     "Automatic: Health Auto Export app › automation › JSON › iCloud Drive/Life Up.  "
                     "Manual: iPhone Health › your picture › Export All Health Data › import the zip here.",
+                    11,
+                ),
+            ],
+            spacing=10,
+        )
+    )
+
+
+def _iphone_sync_card(app) -> ft.Control:
+    """On iPhone the app reads Apple Health itself: no folders, no files."""
+    last = app.ui_state.get("last_sync")
+    status = f"Synced {last:%I:%M %p}" if last else "Syncing…"
+    return t.glass(
+        ft.Column(
+            [
+                t.section_header(
+                    ft.Icons.FAVORITE_ROUNDED, "Apple Health", t.LOSS_RED, t.pill(status, t.XP_GREEN)
+                ),
+                t.dim(
+                    "Workouts, calories and weight from your iPhone and Apple Watch come in by themselves "
+                    "every time you open Life Up.",
+                    12,
+                ),
+                ft.FilledButton(
+                    "Sync now",
+                    icon=ft.Icons.SYNC_ROUNDED,
+                    on_click=lambda e: app.page.run_task(app.sync_iphone_health),
+                ),
+                t.dim(
+                    "Nothing showing up? iPhone Settings › Health › Data Access & Devices › Life Up › Turn On All.",
                     11,
                 ),
             ],

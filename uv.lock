@@ -504,24 +504,26 @@ name = "life-up"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "flet", extra = ["all"] },
+    { name = "flet" },
     { name = "sqlalchemy" },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "flet", extra = ["all"] },
     { name = "pytest" },
     { name = "ruff" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "flet", extras = ["all"], specifier = ">=1.1,<2" },
+    { name = "flet", specifier = ">=1.1,<2" },
     { name = "sqlalchemy", specifier = ">=2.0" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "flet", extras = ["all"], specifier = ">=1.1,<2" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.6" },
 ]

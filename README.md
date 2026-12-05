@@ -1,7 +1,7 @@
 # Life Up
 
 > Reference and context file. Read this first before working on Life Up.
-> Last updated: 2026-12-02 (Fitness page + Apple Health sync)
+> Last updated: 2026-12-05 (iPhone version: phone layout + live Apple Health)
 
 ## What it is
 
@@ -55,6 +55,8 @@ to make personal growth stick.
 | `src/life_up/core/` | Pure game rules (XP, levels, ranks, streaks, penalties). No UI, no database. |
 | `src/life_up/db/` | SQLite tables (`models.py`), SQL views (`database.py`) and the game service (`game.py`). |
 | `src/life_up/ui/` | Flet screens: Home with the hero, Quests, Todos, Fitness, Stats. |
+| `src/main.py` | Entry point for the iPhone build (`flet build ipa`). |
+| `extensions/flet-healthkit/` | Small Flet extension (Python + Dart) that reads Apple Health on iPhone. |
 | `src/life_up/health/` | Apple Health readers (export.zip, Health Auto Export JSON, Shortcut JSON) and the sync folder. |
 | `src/life_up/assets/fonts/` | Rajdhani + Barlow fonts (free OFL licence, see the OFL files). |
 | `src/life_up/assets/hero/` | Hero art, one PNG per stage. Replace them to change the look. |
@@ -98,3 +100,27 @@ and moves the file into `imported/`. Override the folder with `LIFE_UP_INBOX=/so
 - **Free option:** an iOS Shortcut that writes Life Up's simple JSON (format in `src/life_up/health/json_feed.py`).
 - **One-off:** Health app › your picture › Export All Health Data, then **Import Health export** on the Fitness page.
 - Or just type workouts, PT, calories and weight on the Fitness page.
+
+## Build it for your iPhone
+
+Needs a Mac with **Xcode** (App Store) and **CocoaPods** (`brew install cocoapods`), plus your Apple Developer account.
+
+1. **App ID** — developer.apple.com › Certificates, IDs & Profiles › Identifiers › **+** › App IDs.
+   Bundle ID `com.ayushkhanal.lifeup` (or change `bundle_id` in `pyproject.toml` to match yours),
+   and tick **HealthKit** under Capabilities.
+2. **Your Team ID** — developer.apple.com › Membership. Put it in `pyproject.toml` (`team_id = "..."`).
+3. **Register your iPhone** — plug it in, open Xcode › Window › Devices, and turn on
+   Developer Mode on the phone (Settings › Privacy & Security › Developer Mode).
+4. **Development profile** — Profiles › **+** › iOS App Development, pick the App ID, your
+   certificate and your iPhone. Download it and double-click to install.
+5. **Build:**
+   ```bash
+   uv sync
+   uv run flet build ipa --ios-export-method debugging
+   ```
+   The first build is slow (it downloads Flutter). The `.ipa` ends up in the `build/` folder.
+6. **Install** — drag the `.ipa` onto your iPhone in Xcode › Devices (or Apple Configurator).
+7. Open Life Up, allow Health access, and your workouts, calories and weight sync on their own.
+
+Try it without a phone first with `uv run flet build ios-simulator` (no signing needed;
+the simulator has no real Health data, though).
