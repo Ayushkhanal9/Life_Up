@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<HealthData locale="en_US">
+ <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Ayush's Apple Watch" unit="kcal" startDate="2026-12-01 07:00:00 -0500" endDate="2026-12-01 07:01:00 -0500" value="300"/>
+ <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Ayush's Apple Watch" unit="kcal" startDate="2026-12-01 18:00:00 -0500" endDate="2026-12-01 18:01:00 -0500" value="250"/>
+ <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Ayush's iPhone" unit="kcal" startDate="2026-12-01 09:00:00 -0500" endDate="2026-12-01 09:01:00 -0500" value="120"/>
+ <Record type="HKQuantityTypeIdentifierBasalEnergyBurned" sourceName="Ayush's Apple Watch" unit="kcal" startDate="2026-12-01 00:00:00 -0500" endDate="2026-12-01 23:59:00 -0500" value="1750"/>
+ <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Health" unit="kg" startDate="2026-12-01 07:30:00 -0500" endDate="2026-12-01 07:30:00 -0500" value="80"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Ayush's iPhone" unit="count" startDate="2026-12-01 07:30:00 -0500" endDate="2026-12-01 07:30:00 -0500" value="500"/>
+ <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Ayush's Apple Watch" unit="kcal" startDate="2025-01-01 07:00:00 -0500" endDate="2025-01-01 07:01:00 -0500" value="999"/>
+ <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="32.5" durationUnit="min" sourceName="Ayush's Apple Watch" startDate="2026-12-01 07:00:00 -0500" endDate="2026-12-01 07:32:30 -0500">
+  <WorkoutStatistics type="HKQuantityTypeIdentifierActiveEnergyBurned" startDate="2026-12-01 07:00:00 -0500" endDate="2026-12-01 07:32:30 -0500" sum="310" unit="kcal"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierDistanceWalkingRunning" startDate="2026-12-01 07:00:00 -0500" endDate="2026-12-01 07:32:30 -0500" sum="3.1" unit="mi"/>
+ </Workout>
+ <Workout workoutActivityType="HKWorkoutActivityTypeTraditionalStrengthTraining" duration="45" durationUnit="min" sourceName="Ayush's Apple Watch" totalEnergyBurned="200" startDate="2026-12-01 18:00:00 -0500" endDate="2026-12-01 18:45:00 -0500"/>
+</HealthData>

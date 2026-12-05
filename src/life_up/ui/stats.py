@@ -1,0 +1,147 @@
+"""Stats screen: totals, a 14-day XP chart and the XP log (all straight from the ledger)."""
+
+from pathlib import Path
+
+import flet as ft
+
+from life_up.ui import theme as t
+
+
+def build_stats(app) -> ft.Control:
+    st = app.game.status()
+    counts = app.game.counts()
+    tiles = ft.Row(
+        [
+            _tile(ft.Icons.BOLT_ROUNDED, "Total XP", f"{st.total_xp:,}", t.ACCENT_2),
+            _tile(ft.Icons.TRENDING_UP_ROUNDED, "Level", str(st.level.level), t.ACCENT),
+            _tile(ft.Icons.MILITARY_TECH_ROUNDED, "Rank", st.rank, t.RANK_COLORS[st.rank]),
+            _tile(
+                ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED,
+                "Best streak",
+                f"{max(app.game.longest_streak(), st.streak)} days",
+                t.FIRE,
+            ),
+            _tile(ft.Icons.TASK_ALT_ROUNDED, "Todos done", str(counts["todos_done"]), t.XP_GREEN),
+            _tile(ft.Icons.EMOJI_EVENTS_ROUNDED, "Quests done", str(counts["quests_done"]), t.GOLD),
+        ],
+        wrap=True,
+        spacing=14,
+        run_spacing=14,
+    )
+
+    days = app.game.daily_xp(14)
+    peak = max([max(g, lost) for _, g, lost in days] + [1])
+    bar_pairs = [_bar_pair(d, gained, lost, peak) for d, gained, lost in days]
+    chart = t.glass(
+        ft.Column(
+            [
+                t.section_header(
+                    ft.Icons.INSIGHTS_ROUNDED,
+                    "XP, last 14 days",
+                    t.ACCENT_2,
+                    ft.Row([t.pill("gained", t.XP_GREEN), t.pill("lost", t.LOSS_RED)]),
+                ),
+                ft.Container(
+                    ft.Row(
+                        [p for p, _ in bar_pairs],
+                        alignment=ft.MainAxisAlignment.SPACE_AROUND,
+                        vertical_alignment=ft.CrossAxisAlignment.END,
+                    ),
+                    height=210,
+                ),
+            ],
+            spacing=14,
+        )
+    )
+
+    def grow_bars():  # bars rise from the floor
+        for _, bars in bar_pairs:
+            for b, height in bars:
+                b.height = height
+
+    app.after_render(grow_bars)
+
+    log = t.glass(
+        ft.Column(
+            [t.section_header(ft.Icons.HISTORY_ROUNDED, "Recent XP", t.ACCENT)]
+            + [
+                t.row_tile(
+                    ft.Row(
+                        [
+                            t.dim(e.for_date.strftime("%b %d"), 12),
+                            ft.Text(e.note or e.source, expand=True, color=t.TEXT, font_family="BodyMedium"),
+                            ft.Text(
+                                f"{e.amount:+d}",
+                                size=16,
+                                font_family="Display",
+                                color=t.XP_GREEN if e.amount > 0 else t.LOSS_RED,
+                            ),
+                        ]
+                    )
+                )
+                for e in app.game.recent_events()
+            ],
+            spacing=6,
+        )
+    )
+
+    def export(_e):
+        folder = Path.home() / "Documents" / "Life Up exports"
+        app.game.export_csv(folder)
+        app.toast(f"Exported CSV files to {folder}", t.XP_GREEN, ft.Icons.DOWNLOAD_DONE_ROUNDED)
+
+    export_btn = ft.OutlinedButton(
+        "Export data to CSV (for Tableau / Power BI)", icon=ft.Icons.DOWNLOAD_ROUNDED, on_click=export
+    )
+    app.reveal(tiles, chart, log)
+    return ft.Column([tiles, chart, log, export_btn], spacing=18, expand=True, scroll=ft.ScrollMode.AUTO)
+
+
+def _tile(icon, caption: str, value: str, color: str) -> ft.Control:
+    return ft.Container(
+        t.glass(
+            ft.Row(
+                [
+                    t.icon_badge(icon, color, 42),
+                    ft.Column(
+                        [t.label(caption), ft.Text(value, size=24, font_family="Display", color=color)],
+                        spacing=0,
+                    ),
+                ],
+                spacing=12,
+            ),
+            padding=14,
+            radius=18,
+        ),
+        width=230,
+    )
+
+
+def _bar_pair(day, gained: int, lost: int, peak: int):
+    max_h = 160
+
+    def one(value, colors, tip):
+        b = ft.Container(
+            width=11,
+            height=2,
+            border_radius=ft.BorderRadius.only(top_left=6, top_right=6),
+            gradient=ft.LinearGradient(
+                begin=ft.Alignment.BOTTOM_CENTER, end=ft.Alignment.TOP_CENTER, colors=colors
+            ),
+            tooltip=tip,
+            animate_size=ft.Animation(800, ft.AnimationCurve.EASE_OUT_CUBIC),
+        )
+        return b, max(2, value / peak * max_h)
+
+    g = one(gained, ["#16A34A", t.XP_GREEN], f"+{gained} XP")
+    lo = one(lost, ["#B91C1C", t.LOSS_RED], f"-{lost} XP")
+    col = ft.Column(
+        [
+            ft.Row([g[0], lo[0]], spacing=3, vertical_alignment=ft.CrossAxisAlignment.END),
+            t.dim(day.strftime("%d"), 11),
+        ],
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        spacing=6,
+        alignment=ft.MainAxisAlignment.END,
+    )
+    return col, [g, lo]

@@ -1,0 +1,148 @@
+"""SQLAlchemy table definitions.
+
+The key table is `xp_events`: an append-only ledger. Level, rank and total
+XP are never stored; they are always worked out by summing this table.
+"""
+
+from datetime import date, datetime
+
+from sqlalchemy import ForeignKey, String
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+def now() -> datetime:
+    return datetime.now()
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Character(Base):
+    __tablename__ = "characters"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(50))
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class Quest(Base):
+    __tablename__ = "quests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(default="")
+    difficulty: Mapped[str] = mapped_column(String(10), default="medium")
+    status: Mapped[str] = mapped_column(String(10), default="active")  # active | done | abandoned
+    created_at: Mapped[datetime] = mapped_column(default=now)
+    completed_at: Mapped[datetime | None]
+
+    tasks: Mapped[list["Task"]] = relationship(back_populates="quest")
+
+
+class Task(Base):
+    """A todo (one-off) or a daily (repeats every day)."""
+
+    __tablename__ = "tasks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(10))  # todo | daily
+    difficulty: Mapped[str] = mapped_column(String(10), default="easy")
+    quest_id: Mapped[int | None] = mapped_column(ForeignKey("quests.id"))
+    created_at: Mapped[datetime] = mapped_column(default=now)
+    archived_at: Mapped[datetime | None]  # dailies are archived, not deleted, to keep history right
+
+    quest: Mapped[Quest | None] = relationship(back_populates="tasks")
+
+
+class Completion(Base):
+    """One tick of a task. Dailies get one row per day (`for_date`)."""
+
+    __tablename__ = "completions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"))
+    for_date: Mapped[date]
+    completed_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class XpEvent(Base):
+    """One line in the XP ledger. Amount can be negative (penalties, undos)."""
+
+    __tablename__ = "xp_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(10))  # task | quest | health | bonus | penalty
+    source_id: Mapped[int | None]
+    amount: Mapped[int]
+    note: Mapped[str] = mapped_column(default="")
+    for_date: Mapped[date]
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class DayRecord(Base):
+    """A finished day that has been judged. Its existence makes the
+    penalty job idempotent: a day with a record is never charged twice."""
+
+    __tablename__ = "day_records"
+
+    day: Mapped[date] = mapped_column(primary_key=True)
+    n_done: Mapped[int]
+    n_total: Mapped[int]
+    passed: Mapped[bool]
+    failed_days_in_row: Mapped[int]
+    processed_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class Workout(Base):
+    """One workout, typed in by hand or imported from Apple Health."""
+
+    __tablename__ = "workouts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    activity: Mapped[str] = mapped_column(String(80))  # e.g. "Running", "Traditional Strength Training"
+    kind: Mapped[str] = mapped_column(String(10))  # cardio | lifting | other
+    start: Mapped[datetime]
+    minutes: Mapped[float]
+    active_kcal: Mapped[float | None]
+    distance_km: Mapped[float | None]
+    notes: Mapped[str] = mapped_column(default="")
+    source: Mapped[str] = mapped_column(String(20), default="manual")  # manual | apple
+    external_id: Mapped[str | None] = mapped_column(unique=True)  # stops double imports
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class PtLog(Base):
+    """One physical-therapy exercise done on a day."""
+
+    __tablename__ = "pt_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date]
+    name: Mapped[str] = mapped_column(String(80))
+    sets: Mapped[int | None]
+    reps: Mapped[int | None]
+    notes: Mapped[str] = mapped_column(default="")
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class DailyEnergy(Base):
+    """Calories burned on a day. Total = active + basal (resting)."""
+
+    __tablename__ = "daily_energy"
+
+    day: Mapped[date] = mapped_column(primary_key=True)
+    active_kcal: Mapped[float] = mapped_column(default=0)
+    basal_kcal: Mapped[float] = mapped_column(default=0)
+    source: Mapped[str] = mapped_column(String(20), default="manual")
+
+
+class BodyWeight(Base):
+    """One weigh-in per day, stored in pounds."""
+
+    __tablename__ = "body_weight"
+
+    day: Mapped[date] = mapped_column(primary_key=True)
+    lb: Mapped[float]
+    source: Mapped[str] = mapped_column(String(20), default="manual")
