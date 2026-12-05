@@ -1,7 +1,7 @@
-# Life Up — About
+# Life Up
 
 > Reference and context file. Read this first before working on Life Up.
-> Last updated: 2026-11-26 (v0.5: core game decisions)
+> Last updated: 2026-12-02 (Fitness page + Apple Health sync)
 
 ## What it is
 
@@ -25,7 +25,7 @@ to make personal growth stick.
 | **Todos** | One-off tasks, often steps of a quest (e.g. "Practice 30 min"). Medium XP. |
 | **Daily todos** | Repeating habits (e.g. "Drink water", "Read 10 pages"). Small XP, streak bonus. Missing them costs XP. |
 | **Ranks** | Tiers above levels (e.g. Bronze → Silver → Gold …). A long-term status goal. |
-| **Health sync** | Pull workouts and health data from Apple Health and turn them into XP. |
+| **Fitness** | Workout calendar (cardio blue, lifting red), PT log, calories, weight, and Apple Health / Watch sync. Training earns XP. |
 
 ## Platform
 
@@ -41,8 +41,8 @@ to make personal growth stick.
 
 ## How we work
 
-- Design first, then code. No app code until the design is agreed.
 - Design lives in [DESIGN.md](./DESIGN.md).
+- Since 2026-12-01 Claude builds the app code and explains the key parts; Ayush reviews and steers.
 - **Standing rule:** whenever the design changes in a session, Claude tells Ayush what changed at the end of the session, *then* updates `DESIGN.md` (and its changelog).
 - Claude adds short **learning notes** explaining design choices, and can turn decisions into interview practice questions.
 
@@ -50,5 +50,51 @@ to make personal growth stick.
 
 | File | Purpose |
 |---|---|
-| `ABOUT.md` | This file. Project overview and context. |
+| `README.md` | This file. Project overview, how to run it. |
 | `DESIGN.md` | Living design document: features, data model, XP rules, tech stack, open questions, changelog. |
+| `src/life_up/core/` | Pure game rules (XP, levels, ranks, streaks, penalties). No UI, no database. |
+| `src/life_up/db/` | SQLite tables (`models.py`), SQL views (`database.py`) and the game service (`game.py`). |
+| `src/life_up/ui/` | Flet screens: Home with the hero, Quests, Todos, Fitness, Stats. |
+| `src/life_up/health/` | Apple Health readers (export.zip, Health Auto Export JSON, Shortcut JSON) and the sync folder. |
+| `src/life_up/assets/fonts/` | Rajdhani + Barlow fonts (free OFL licence, see the OFL files). |
+| `src/life_up/assets/hero/` | Hero art, one PNG per stage. Replace them to change the look. |
+| `tools/hero_art.py` | Draws the manhwa-style hero art as SVG. |
+| `docs/hero_art_prompts.md` | Prompts for making AI art for the hero. |
+| `tests/` | pytest tests for the rules and the game service. |
+
+## Run it
+
+> **Mac + iCloud note:** `~/Documents` is synced by iCloud, which breaks Python
+> virtual environments (it hides or duplicates files inside `.venv`, so you get
+> `ModuleNotFoundError: No module named 'life_up'`). Keep the venv out of iCloud
+> once, with a `.nosync` folder and a link:
+>
+> ```bash
+> rm -rf .venv
+> mkdir .venv.nosync && ln -s .venv.nosync .venv
+> uv sync
+> ```
+
+```bash
+uv sync                 # install Flet, SQLAlchemy, pytest, ruff
+uv run life-up          # open the app
+uv run pytest           # run the tests
+uv run ruff check .     # lint
+```
+
+Your save file lives at `~/.life_up/life_up.db` (SQLite, open it with any SQL tool).
+Set `LIFE_UP_DB=/some/other/file.db` to use a different save, e.g. for experiments.
+The Stats screen can export everything to CSV in `~/Documents/Life Up exports/` for Tableau or Power BI.
+
+## Apple Watch / Health sync
+
+Macs can't read Apple Health directly, so the iPhone sends files to a sync folder:
+**iCloud Drive › Life Up** (Life Up creates nothing there until you do; make the folder once).
+Life Up checks it every 5 minutes and when you press **Sync now**, imports anything new,
+and moves the file into `imported/`. Override the folder with `LIFE_UP_INBOX=/some/folder`.
+
+- **Automatic (recommended):** the *Health Auto Export* iPhone app, with an automation that
+  exports JSON (workouts, active energy, resting energy, weight) to iCloud Drive/Life Up daily.
+- **Free option:** an iOS Shortcut that writes Life Up's simple JSON (format in `src/life_up/health/json_feed.py`).
+- **One-off:** Health app › your picture › Export All Health Data, then **Import Health export** on the Fitness page.
+- Or just type workouts, PT, calories and weight on the Fitness page.
