@@ -8,7 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "flet[all]>=1.1,<2",
+    "flet>=1.1,<2",
     "sqlalchemy>=2.0",
 ]
 
@@ -21,6 +21,9 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    # Desktop window, `flet build` and the web view. Kept out of the main list
+    # so the iPhone build only packs what the app needs.
+    "flet[all]>=1.1,<2",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
@@ -31,3 +34,30 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 110
+
+# ---------- iPhone build (`flet build ipa`, run on the Mac) ----------
+
+[tool.flet]
+product = "Life Up"
+org = "com.ayushkhanal"  # with the product name this makes the bundle id below
+
+[tool.flet.app]
+path = "src"     # the app code: src/main.py + src/life_up/
+module = "main"
+
+[tool.flet.ios]
+bundle_id = "com.ayushkhanal.lifeup"  # must match the App ID in your Apple Developer account
+# team_id = "ABCDE12345"              # your Team ID (developer.apple.com > Membership)
+dependencies = ["flet-healthkit"]     # only the iPhone build gets the HealthKit bridge
+source_packages = ["sqlalchemy"]      # pure-Python install (no iOS wheel for its C speedups)
+
+[tool.flet.ios.dev_packages]
+flet-healthkit = "extensions/flet-healthkit"  # use the local copy in this repo
+
+[tool.flet.ios.info]
+NSHealthShareUsageDescription = "Life Up reads your workouts, calories and weight to fill your Fitness page and give you XP."
+NSHealthUpdateUsageDescription = "Life Up does not write to Apple Health."
+
+[tool.flet.ios.entitlement]
+"com.apple.developer.healthkit" = true
+"com.apple.developer.healthkit.access" = []

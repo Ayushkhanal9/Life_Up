@@ -1,0 +1,16 @@
+[project]
+name = "flet-healthkit"
+version = "0.1.0"
+description = "Read Apple Health (HealthKit) data from a Flet app on iPhone."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["flet"]
+
+# Ship the Dart/Flutter half of the extension inside the Python wheel,
+# so `flet build ipa` can find it.
+[tool.setuptools.package-data]
+"flutter.flet_healthkit" = ["pubspec.yaml", "lib/**"]
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
