@@ -62,9 +62,17 @@ def theme() -> ft.Theme:
 # ---------- building blocks ----------
 
 
+_compact = False  # phone layout: tighter card padding
+
+
+def set_compact(on: bool) -> None:
+    global _compact
+    _compact = on
+
+
 def glass(
     content: ft.Control,
-    padding: int = 20,
+    padding: int | None = None,
     expand: bool | int = False,
     radius: int = 22,
     glow: str | None = None,
@@ -85,7 +93,7 @@ def glass(
         )
     return ft.Container(
         content=content,
-        padding=padding,
+        padding=padding if padding is not None else (14 if _compact else 20),
         expand=expand,
         border_radius=radius,
         border=ft.Border.all(1, GLASS_BORDER),

@@ -11,7 +11,8 @@ def build_tasks(app) -> ft.Control:
     difficulty = t.difficulty_dropdown()
     quest_pick = ft.Dropdown(
         value="none",
-        width=210,
+        width=None if app.mobile else 210,
+        expand=app.mobile,
         dense=True,
         border_radius=14,
         filled=True,
@@ -47,7 +48,14 @@ def build_tasks(app) -> ft.Control:
                     ),
                 ),
                 t.dim("One-off tasks. Easy 25 XP, Medium 50, Hard 75."),
-                ft.Row([title_field, difficulty, quest_pick, t.add_button(add_todo)]),
+                *(
+                    [
+                        ft.Row([title_field, t.add_button(add_todo)]),
+                        ft.Row([difficulty, quest_pick], spacing=8),
+                    ]
+                    if app.mobile
+                    else [ft.Row([title_field, difficulty, quest_pick, t.add_button(add_todo)])]
+                ),
                 *([task_row(app, x) for x in todos] or [t.dim("Nothing to do. Add a todo above!")]),
             ],
             spacing=8,
@@ -78,19 +86,24 @@ def task_row(app, task) -> ft.Control:
     if task.quest_title:
         badges.append(t.pill(task.quest_title, t.ACCENT))
     badges.append(t.pill(f"+{task.xp} XP", t.XP_GREEN))
+    title = ft.Text(
+        task.title,
+        size=15,
+        font_family="BodyMedium",
+        color=t.TEXT,
+        expand=not app.mobile,
+        style=ft.TextStyle(decoration=ft.TextDecoration.LINE_THROUGH) if task.done else None,
+    )
     return t.row_tile(
         ft.Row(
             [
                 t.check(task.done, lambda e, tid=task.id: app.toggle_task(tid, e.control.value)),
-                ft.Text(
-                    task.title,
-                    size=15,
-                    font_family="BodyMedium",
-                    color=t.TEXT,
-                    expand=True,
-                    style=ft.TextStyle(decoration=ft.TextDecoration.LINE_THROUGH) if task.done else None,
-                ),
-                *badges,
+                ft.Column(
+                    [title, ft.Row(badges, spacing=6, wrap=True, run_spacing=4)], spacing=4, expand=True
+                )
+                if app.mobile
+                else title,
+                *([] if app.mobile else badges),
                 ft.IconButton(
                     ft.Icons.ARCHIVE_ROUNDED,
                     icon_size=18,

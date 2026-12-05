@@ -3,7 +3,7 @@
 > Living document. Updated at the end of any session where the design changes,
 > after Ayush has been told what changed. See the Changelog at the bottom.
 >
-> Status: **v1.0**. Playable build done (Phases 0 to 2, Fitness/Health phase, part of 5). Hero art style: Korean manhwa.
+> Status: **v1.1**. Playable on the Mac (Phases 0 to 2, Fitness/Health, part of 5); iPhone version coded, first device build next. Hero art style: Korean manhwa.
 > Items marked **(guess)** are Claude's proposals, not agreed yet.
 
 ---
@@ -13,10 +13,10 @@
 1. Make personal growth feel like a game: visible progress, clear goals, rewards.
 2. Track three kinds of activity: **quests** (big goals), **todos** (one-off tasks), **daily todos** (habits).
 3. Pull real **workout and health data** from Apple devices and turn it into XP.
-4. Run first as a **laptop (desktop) app**.
+4. Run first as a **laptop (desktop) app**, then the **same app on iPhone** (v1.1).
 5. Be a strong learning and portfolio project for Ayush.
 
-**Non-goals for v1 (guess):** multiplayer/social features, an online account system, a mobile app (beyond what Health sync needs), monetisation.
+**Non-goals for v1 (guess):** multiplayer/social features, an online account system, monetisation. (A phone app moved into scope in v1.1.)
 
 ---
 
@@ -34,6 +34,15 @@
 > **Learning note:** listing screens before writing code is a cheap way to find missing features. Each screen also hints at the data it needs, which feeds the data model in section 6.
 
 ---
+
+## 2.0 Phone layout (v1.1)
+
+The same screens run on iPhone. Below 760 px wide (or on a real phone) the app switches to a **phone layout**:
+
+- **Bottom tab bar** (Home, Quests, Todos, Fitness, Stats) instead of the side rail, inside the iPhone safe area.
+- **One column of cards**: the hero card sits on top of Home; stat tiles stack; forms split into two rows (name + add button, then the dropdowns/numbers).
+- Smaller details: calendar cells 40 px, Stats shows 2 tiles per row and a 7-day XP chart, CSV export is hidden (it's a laptop job).
+- Resizing a laptop window across the breakpoint swaps layouts live.
 
 ## 2.1 Visual style (v0.9)
 
@@ -213,7 +222,8 @@ BodyWeight  day (PK), lb, source
 - **Sync folder:** `iCloud Drive/Life Up` (or `~/Life Up Inbox` without iCloud; `LIFE_UP_INBOX` overrides). Files saved there on the iPhone appear on the Mac by themselves. Life Up checks it on start and every 5 minutes (and on "Sync now"), imports each file, then moves it to `imported/`.
 - **What it reads:** Apple's `export.zip` / `export.xml` (option A, streamed with `iterparse`, only days from a few days before the last import), JSON from the **Health Auto Export** iPhone app (automatic daily export, paid app; recommended), or Life Up's own simple JSON that an **iOS Shortcut** can write (option B, free).
 - **Manual:** "Import Health export" button to pick a file, plus typing workouts, PT, calories and weight by hand.
-- **Later (option C / iPhone version):** a native SwiftUI or Flet-with-Swift-bridge iPhone app reading HealthKit directly. It becomes one more reader that outputs a `HealthBatch`; nothing else changes.
+- **iPhone (v1.1, option C, decided):** the same Flet app runs on iPhone and reads HealthKit **live**: on start, whenever the app comes back to the front, and on "Sync now". It reads from 3 days before the newest imported day (30 days on the first run). This needs a tiny **Flet extension**, `extensions/flet-healthkit/`: a Python `HealthKit` service plus a Dart half that wraps the [`health`](https://pub.dev/packages/health) Flutter package. Samples come back as small dicts and `life_up/health/healthkit.py` turns them into a `HealthBatch` (energy deduped like the export reader: per source per day, biggest source wins). iOS never tells an app whether read access was denied, so the card tells the user where to switch it on.
+- **Mac and iPhone keep separate save files for now** (open question 13).
 
 All readers produce the same `HealthBatch` (workouts, energy, weights), and `FitnessService.import_health()` saves any batch.
 
@@ -235,7 +245,8 @@ All readers produce the same `HealthBatch` (workouts, energy, weights), and `Fit
 | Analytics | SQL views + CSV export; Streamlit dashboard (optional) | Feeds Tableau or Power BI (see section 8.1) |
 | Tests | **pytest** | XP/level/streak math must be unit tested |
 | Tooling | `uv` (env + packages), `ruff` (lint/format) | Modern, fast Python tooling |
-| Later: iOS | SwiftUI + HealthKit | Apple requires native iOS code for Health data; Python can't do this part |
+| iPhone (v1.1) | Same Flet app, built with `flet build ipa` on the Mac (Xcode) | One Python codebase for laptop and phone |
+| HealthKit bridge | `flet-healthkit` extension (Python service + ~100 lines of Dart around the `health` package) | Apple only exposes Health to native code; the Dart half is that native piece |
 
 **Code layout idea (guess):** keep game rules in a plain-Python `core/` package (XP, levels, ranks, streaks) with no UI imports, so it can be tested alone and reused by the UI, the Streamlit dashboard or a future API.
 
@@ -300,22 +311,25 @@ These would teach prompt design, structured outputs (JSON), API key handling, an
 | 8 | AI features | **Decided:** later phase |
 | 9 | Backup | **Decided:** local file only for now |
 | 10 | Can XP loss drop a level/rank? | **Decided:** yes, you can level down (floor: 0 XP / level 1) |
+| 13 | Sync Mac and iPhone saves | **Open:** each device has its own SQLite file for now. Options later: iCloud file sync, export/import, or a small backend |
+| 14 | iPhone approach | **Decided (v1.1):** one Python/Flet app on both, HealthKit through a Flet extension (not a Swift companion or a rewrite) |
 | 11 | Character art source | **Decided style:** Korean manhwa, original character. **Now:** Python-drawn art; AI-generated art can replace it (prompts in `docs/hero_art_prompts.md`) |
 
 ---
 
 ## 11. Build plan
 
-### Build status (2026-12-02)
+### Build status (2026-12-05)
 
 Claude built the first playable version on top of Ayush's `uv init` skeleton:
 
 - **Done:** Phase 0 (core rules + tests), Phase 1 (SQLite ledger, Home screen, hero, XP bar, dailies), Phase 2 (Todos and Quests screens, penalty job on app start and at midnight).
 - **Done from Phase 5:** Stats screen (totals, 14-day XP chart, XP log), two SQL views, CSV export.
 - **Done (v1.0):** Phase 4 as the Fitness screen: workouts, PT log, calendar, calories, weight, Apple Health sync folder + file import (`src/life_up/health/`, `db/fitness.py`).
-- **Not built yet:** Settings screen, "day starts at" time, Alembic, streak freeze, Rive hero art (Phase 3), steps import, iPhone app (Phase 6), dashboards, AI features.
+- **v1.1 (code done, first iPhone build not run yet):** phone layout, HealthKit extension, iPhone build settings in `pyproject.toml` (`[tool.flet.ios]`), entry point `src/main.py`. Building needs Xcode on the Mac.
+- **Not built yet:** Settings screen, "day starts at" time, Alembic, streak freeze, Rive hero art (Phase 3), steps import, Mac/iPhone save sync, dashboards, AI features.
 - Real layout uses uv's `src/` layout: `src/life_up/{core,db,ui}`, tests in `tests/`. Save file: `~/.life_up/life_up.db`.
-- 60 tests pass, `ruff check` clean.
+- 62 tests pass, `ruff check` clean.
 
 ### Phase 0: game engine (no UI) — **done**
 
@@ -350,7 +364,7 @@ Life_Up/
 | 3 | Animated hero (Rive), level-up / level-down / rank animations |
 | 4 | Apple Health import + Fitness screen — **done (v1.0)** |
 | 5 | Stats, SQL views, CSV export, Tableau / Power BI / Streamlit dashboards, settings, backup |
-| 6 | iPhone version / companion reading HealthKit directly (Swift, $99/yr Apple dev account to keep it installed) |
+| 6 | iPhone version: same Flet app + HealthKit extension — **in progress (v1.1)** |
 | 7 | AI features |
 
 > **Learning note:** Phase 0 builds the rules first, with tests, before any screens. That's *test-driven development* on the riskiest logic: XP math bugs would quietly corrupt every level. Pure functions in `core/` are the easiest code to test.
@@ -376,6 +390,7 @@ Questions you could be asked about a project like this:
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-05 | v1.1 | iPhone version decided and coded: same Python/Flet app on iPhone (decision 14). New section 2.0 phone layout (bottom tabs, one column). Section 7: live HealthKit sync via the `flet-healthkit` extension (Python + Dart around the `health` package), synced on open/resume. Tech stack: `flet build ipa`. Mac and iPhone saves stay separate for now (open question 13). Non-goals no longer exclude a phone app. |
 | 2026-12-02 | v1.0 | Fitness page (section 2): workout calendar (cardio blue, lifting red, split for both, PT dot), daily workouts, PT log, calories (active/total), weight chart. Health approach decided (section 7): iCloud Drive sync folder for Health Auto Export / Shortcut JSON / export.zip, plus manual entry; iPhone HealthKit app later. Data model: Workout, PtLog, DailyEnergy, BodyWeight replace HealthSample. XP: PT 10/exercise (max 40/day, guess); training XP synced per day, none before the hero existed. Steps not imported yet. |
 | 2026-12-02 | v0.9 | Visual glow-up (new section 2.1): glass cards over a glowing gradient background, Rajdhani + Barlow fonts, rounded icons on glowing tiles, game-style hero area (platform, spotlight, sparks, rank emblem, level ring, next-form bar), smoother animations (slide-in cards, growing XP bar, floating +XP, full-screen level-up burst). |
 | 2026-12-01 | v0.8 | Hero art style decided: dark Korean manhwa, original character. New Python-drawn art for all 6 stages (`tools/hero_art.py`), shown as images with a drop-in slot for AI art; stage looks table rewritten; decision 11 updated. |

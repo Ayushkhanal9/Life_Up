@@ -10,26 +10,30 @@ from life_up.ui import theme as t
 def build_stats(app) -> ft.Control:
     st = app.game.status()
     counts = app.game.counts()
+    # Phone: two tiles per row, sized to the screen.
+    width = (app.page.width - 24 - 12) / 2 if app.mobile and app.page.width else 230
     tiles = ft.Row(
         [
-            _tile(ft.Icons.BOLT_ROUNDED, "Total XP", f"{st.total_xp:,}", t.ACCENT_2),
-            _tile(ft.Icons.TRENDING_UP_ROUNDED, "Level", str(st.level.level), t.ACCENT),
-            _tile(ft.Icons.MILITARY_TECH_ROUNDED, "Rank", st.rank, t.RANK_COLORS[st.rank]),
+            _tile(width, ft.Icons.BOLT_ROUNDED, "Total XP", f"{st.total_xp:,}", t.ACCENT_2),
+            _tile(width, ft.Icons.TRENDING_UP_ROUNDED, "Level", str(st.level.level), t.ACCENT),
+            _tile(width, ft.Icons.MILITARY_TECH_ROUNDED, "Rank", st.rank, t.RANK_COLORS[st.rank]),
             _tile(
+                width,
                 ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED,
                 "Best streak",
                 f"{max(app.game.longest_streak(), st.streak)} days",
                 t.FIRE,
             ),
-            _tile(ft.Icons.TASK_ALT_ROUNDED, "Todos done", str(counts["todos_done"]), t.XP_GREEN),
-            _tile(ft.Icons.EMOJI_EVENTS_ROUNDED, "Quests done", str(counts["quests_done"]), t.GOLD),
+            _tile(width, ft.Icons.TASK_ALT_ROUNDED, "Todos done", str(counts["todos_done"]), t.XP_GREEN),
+            _tile(width, ft.Icons.EMOJI_EVENTS_ROUNDED, "Quests done", str(counts["quests_done"]), t.GOLD),
         ],
         wrap=True,
-        spacing=14,
-        run_spacing=14,
+        spacing=12 if app.mobile else 14,
+        run_spacing=12 if app.mobile else 14,
     )
 
-    days = app.game.daily_xp(14)
+    n_days = 7 if app.mobile else 14
+    days = app.game.daily_xp(n_days)
     peak = max([max(g, lost) for _, g, lost in days] + [1])
     bar_pairs = [_bar_pair(d, gained, lost, peak) for d, gained, lost in days]
     chart = t.glass(
@@ -37,9 +41,11 @@ def build_stats(app) -> ft.Control:
             [
                 t.section_header(
                     ft.Icons.INSIGHTS_ROUNDED,
-                    "XP, last 14 days",
+                    f"XP, last {n_days} days",
                     t.ACCENT_2,
-                    ft.Row([t.pill("gained", t.XP_GREEN), t.pill("lost", t.LOSS_RED)]),
+                    None
+                    if app.mobile
+                    else ft.Row([t.pill("gained", t.XP_GREEN), t.pill("lost", t.LOSS_RED)]),
                 ),
                 ft.Container(
                     ft.Row(
@@ -91,13 +97,16 @@ def build_stats(app) -> ft.Control:
         app.toast(f"Exported CSV files to {folder}", t.XP_GREEN, ft.Icons.DOWNLOAD_DONE_ROUNDED)
 
     export_btn = ft.OutlinedButton(
-        "Export data to CSV (for Tableau / Power BI)", icon=ft.Icons.DOWNLOAD_ROUNDED, on_click=export
+        "Export data to CSV (for Tableau / Power BI)",
+        icon=ft.Icons.DOWNLOAD_ROUNDED,
+        on_click=export,
+        visible=not app.mobile,  # CSV export is for the laptop (Tableau / Power BI)
     )
     app.reveal(tiles, chart, log)
     return ft.Column([tiles, chart, log, export_btn], spacing=18, expand=True, scroll=ft.ScrollMode.AUTO)
 
 
-def _tile(icon, caption: str, value: str, color: str) -> ft.Control:
+def _tile(width: float, icon, caption: str, value: str, color: str) -> ft.Control:
     return ft.Container(
         t.glass(
             ft.Row(
@@ -110,10 +119,10 @@ def _tile(icon, caption: str, value: str, color: str) -> ft.Control:
                 ],
                 spacing=12,
             ),
-            padding=14,
+            padding=12 if width < 230 else 14,
             radius=18,
         ),
-        width=230,
+        width=width,
     )
 
 

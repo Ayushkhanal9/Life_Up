@@ -7,8 +7,8 @@ from life_up.ui.tasks import task_row
 
 
 def build_quests(app) -> ft.Control:
-    name = t.text_field("Quest name, e.g. Learn Python basics", expand=2)
-    desc = t.text_field("Why it matters (optional)", expand=3)
+    name = t.text_field("Quest name, e.g. Learn Python basics", expand=True if app.mobile else 2)
+    desc = t.text_field("Why it matters (optional)", expand=True if app.mobile else 3)
     difficulty = t.difficulty_dropdown("medium")
 
     def add_quest(_e=None):
@@ -21,7 +21,11 @@ def build_quests(app) -> ft.Control:
         ft.Column(
             [
                 t.section_header(ft.Icons.AUTO_AWESOME_ROUNDED, "Start a new quest", t.ACCENT),
-                ft.Row([name, desc, difficulty, t.add_button(add_quest)]),
+                *(
+                    [ft.Row([name]), ft.Row([desc]), ft.Row([difficulty, t.add_button(add_quest)])]
+                    if app.mobile
+                    else [ft.Row([name, desc, difficulty, t.add_button(add_quest)])]
+                ),
                 t.dim("Quest XP: Easy 250, Medium 500, Hard 1,000 (plus XP for each step)."),
             ],
             spacing=12,
@@ -103,11 +107,13 @@ def _quest_card(app, q) -> ft.Control:
                     [
                         t.icon_badge(ft.Icons.FLAG_ROUNDED, color, 44),
                         ft.Column(
-                            [t.title(q.title, 22)] + ([t.dim(q.description)] if q.description else []),
+                            [t.title(q.title, 20 if app.mobile else 22)]
+                            + ([t.dim(q.description)] if q.description else [])
+                            + ([t.pill(q.difficulty.upper(), color)] if app.mobile else []),
                             spacing=0,
                             expand=True,
                         ),
-                        t.pill(q.difficulty.upper(), color),
+                        *([] if app.mobile else [t.pill(q.difficulty.upper(), color)]),
                         ft.IconButton(
                             ft.Icons.CLOSE_ROUNDED,
                             icon_color=t.TEXT_DIM,

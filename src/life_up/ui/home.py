@@ -16,6 +16,13 @@ def build_home(app) -> ft.Control:
     quests = _quests_card(app)
     app.reveal(hero_panel, xp_card, stats_row, dailies, quests)
 
+    if app.mobile:  # phone: hero on top, everything in one scrolling column
+        return ft.Column(
+            [hero_panel, xp_card, stats_row, dailies, quests, ft.Container(height=8)],
+            spacing=14,
+            expand=True,
+            scroll=ft.ScrollMode.AUTO,
+        )
     right = ft.Column(
         [xp_card, stats_row, dailies, quests], spacing=16, expand=True, scroll=ft.ScrollMode.AUTO
     )
@@ -74,10 +81,10 @@ def _hero_panel(app, st) -> ft.Control:
                 spacing=4,
                 horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             ),
-            padding=22,
+            padding=10 if app.mobile else 22,
             glow=glow,
         ),
-        width=400,
+        width=None if app.mobile else 400,
     )
 
 
@@ -220,12 +227,12 @@ def _stat_tiles(app, st) -> ft.Control:
                 spacing=12,
             ),
             padding=14,
-            expand=True,
+            expand=not app.mobile,
             radius=18,
         )
 
     active = len(app.game.quests())
-    return ft.Row(
+    return (ft.Column if app.mobile else ft.Row)(
         [
             tile(
                 ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED,
