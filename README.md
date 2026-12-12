@@ -106,7 +106,7 @@ and moves the file into `imported/`. Override the folder with `LIFE_UP_INBOX=/so
 Needs a Mac with **Xcode** (App Store) and **CocoaPods** (`brew install cocoapods`), plus your Apple Developer account.
 
 1. **App ID** — developer.apple.com › Certificates, IDs & Profiles › Identifiers › **+** › App IDs.
-   Bundle ID `com.ayushkhanal.lifeup` (or change `bundle_id` in `pyproject.toml` to match yours),
+   Bundle ID `com.ayushkhanal9.lifeup` (or change `bundle_id` in `pyproject.toml` to match yours),
    and tick **HealthKit** under Capabilities.
 2. **Your Team ID** — developer.apple.com › Membership. Put it in `pyproject.toml` (`team_id = "..."`).
 3. **Register your iPhone** — plug it in, open Xcode › Window › Devices, and turn on

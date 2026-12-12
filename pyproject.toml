@@ -39,14 +39,14 @@ line-length = 110
 
 [tool.flet]
 product = "Life Up"
-org = "com.ayushkhanal"  # with the product name this makes the bundle id below
+org = "com.ayushkhanal9"  # with the product name this makes the bundle id below
 
 [tool.flet.app]
 path = "src"     # the app code: src/main.py + src/life_up/
 module = "main"
 
 [tool.flet.ios]
-bundle_id = "com.ayushkhanal.lifeup"  # must match the App ID in your Apple Developer account
+bundle_id = "com.ayushkhanal9.lifeup"  # must match the App ID in your Apple Developer account
 # team_id = "ABCDE12345"              # your Team ID (developer.apple.com > Membership)
 dependencies = ["flet-healthkit"]     # only the iPhone build gets the HealthKit bridge
 source_packages = ["sqlalchemy"]      # pure-Python install (no iOS wheel for its C speedups)
