@@ -143,7 +143,7 @@ def _level_ring(st) -> ft.Control:
                         t.label("LV", 10),
                         ft.Text(str(st.level.level), size=30, font_family="Display", color=t.TEXT),
                     ],
-                    spacing=-6,
+                    spacing=0,
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                     tight=True,
                 ),
