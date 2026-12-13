@@ -35,6 +35,14 @@ CARDIO_BLUE = "#3B82F6"
 LIFT_RED = "#EF4444"
 PT_GREEN = "#34D399"
 KIND_COLORS = {"cardio": CARDIO_BLUE, "lifting": LIFT_RED, "other": "#A78BFA"}
+STAT_COLORS = {"STR": LIFT_RED, "END": CARDIO_BLUE, "INT": "#A78BFA", "DIS": "#FACC15"}
+STAT_ICONS = {
+    "STR": ft.Icons.FITNESS_CENTER_ROUNDED,
+    "END": ft.Icons.DIRECTIONS_RUN_ROUNDED,
+    "INT": ft.Icons.PSYCHOLOGY_ROUNDED,
+    "DIS": ft.Icons.SELF_IMPROVEMENT_ROUNDED,
+}
+LAMP = ["#FDE68A", "#FB923C", "#F97316"]  # Focus button / sun-lamp warm gradient
 
 GLASS_TOP = ft.Colors.with_opacity(0.09, "#FFFFFF")
 GLASS_BOTTOM = ft.Colors.with_opacity(0.03, "#FFFFFF")
@@ -62,9 +70,17 @@ def theme() -> ft.Theme:
 # ---------- building blocks ----------
 
 
+_compact = False  # phone layout: tighter card padding
+
+
+def set_compact(on: bool) -> None:
+    global _compact
+    _compact = on
+
+
 def glass(
     content: ft.Control,
-    padding: int = 20,
+    padding: int | None = None,
     expand: bool | int = False,
     radius: int = 22,
     glow: str | None = None,
@@ -85,7 +101,7 @@ def glass(
         )
     return ft.Container(
         content=content,
-        padding=padding,
+        padding=padding if padding is not None else (14 if _compact else 20),
         expand=expand,
         border_radius=radius,
         border=ft.Border.all(1, GLASS_BORDER),
@@ -269,7 +285,7 @@ def text_field(hint: str, **kw) -> ft.TextField:
     )
 
 
-def difficulty_dropdown(value: str = "easy", width: int = 130) -> ft.Dropdown:
+def difficulty_dropdown(value: str = "easy", width: int = 150) -> ft.Dropdown:
     return ft.Dropdown(
         value=value,
         width=width,

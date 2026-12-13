@@ -7,7 +7,7 @@ def test_rewards():
     assert daily_xp(0) == 10
     assert daily_xp(4) == 12
     assert daily_xp(100) == 15  # bonus capped at +50%
-    assert todo_xp("hard") == 75
+    assert todo_xp("hard") == 30
     assert quest_xp("hard") == 1000
 
 

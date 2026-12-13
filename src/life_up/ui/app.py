@@ -1,14 +1,17 @@
 """The app shell: background, navigation, screen refresh, animations and game reactions."""
 
 import asyncio
+import os
 import zipfile
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 import flet as ft
 
+from life_up.core.stats import STAT_NAMES
 from life_up.db.database import make_engine
 from life_up.db.game import Game, PlayerStatus
+from life_up.health.healthkit import parse_samples
 from life_up.health.inbox import inbox_folder, mark_imported, pending_files, read_any
 from life_up.ui import theme as t
 from life_up.ui.effects import burst
@@ -24,7 +27,7 @@ SCREENS = [
     ("quests", "Quests", ft.Icons.EMOJI_EVENTS_OUTLINED, ft.Icons.EMOJI_EVENTS_ROUNDED, build_quests),
     ("tasks", "Todos", ft.Icons.TASK_ALT_OUTLINED, ft.Icons.TASK_ALT_ROUNDED, build_tasks),
     ("fitness", "Fitness", ft.Icons.FITNESS_CENTER_OUTLINED, ft.Icons.FITNESS_CENTER_ROUNDED, build_fitness),
-    ("stats", "Stats", ft.Icons.INSIGHTS_OUTLINED, ft.Icons.INSIGHTS_ROUNDED, build_stats),
+    ("stats", "Hero", ft.Icons.SHIELD_OUTLINED, ft.Icons.SHIELD_ROUNDED, build_stats),
 ]
 
 
@@ -39,10 +42,14 @@ class LifeUpApp:
         self.shown_progress = 0.0  # what the XP bar showed last time (so it can grow from there)
         self.shown_level = status.level.level
         self._after_render: list = []
+        self.focus = None  # the open Focus timer, if any (ui/focus.py)
+        self._mastery: dict[str, int] = {}  # last seen mastery tier per stat, for "tier up" toasts
         self.entering = True  # True right after switching screens: cards slide in
+        self.mobile = is_phone(page)  # phone layout: bottom tabs, one column of cards
         self.health_inbox = inbox_folder()  # iCloud Drive/Life Up: health files land here
+        self.healthkit = None  # on iPhone: live Apple Health access (see start_healthkit)
         self._syncing = False
-        self.content = ft.Container(expand=True, padding=ft.Padding.only(left=8, right=24, top=22, bottom=16))
+        self.content = ft.Container(expand=True)
         self.rail = ft.NavigationRail(
             selected_index=0,
             label_type=ft.NavigationRailLabelType.ALL,
@@ -53,7 +60,7 @@ class LifeUpApp:
             leading=ft.Container(
                 ft.Column(
                     [t.gradient_text("LIFE", 24), t.gradient_text("UP", 24)],
-                    spacing=-10,
+                    spacing=0,
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
                 padding=ft.Padding.only(top=18, bottom=22),
@@ -70,6 +77,33 @@ class LifeUpApp:
     # ---------- layout & navigation ----------
 
     def mount(self) -> None:
+        """Build the app frame: side rail on a laptop, bottom tab bar on a phone."""
+        self.page.controls.clear()
+        t.set_compact(self.mobile)
+        if self.mobile:
+            self._mount_phone()
+        else:
+            self._mount_desktop()
+        self.refresh()
+
+    def _mount_phone(self) -> None:
+        self.content.padding = ft.Padding.only(left=12, right=12, top=8, bottom=0)
+        self.page.navigation_bar = ft.NavigationBar(
+            selected_index=[s[0] for s in SCREENS].index(self.screen),
+            bgcolor="#141126",
+            indicator_color=ft.Colors.with_opacity(0.25, t.ACCENT),
+            label_behavior=ft.NavigationBarLabelBehavior.ALWAYS_SHOW,
+            destinations=[
+                ft.NavigationBarDestination(icon=icon, selected_icon=sel, label=label)
+                for _, label, icon, sel, _ in SCREENS
+            ],
+            on_change=lambda e: self.go(SCREENS[e.control.selected_index][0]),
+        )
+        self.page.add(ft.Stack([t.background(), ft.SafeArea(self.content, expand=True)], expand=True))
+
+    def _mount_desktop(self) -> None:
+        self.content.padding = ft.Padding.only(left=8, right=24, top=22, bottom=16)
+        self.page.navigation_bar = None
         rail_panel = ft.Container(
             self.rail,
             margin=ft.Margin.only(left=14, top=14, bottom=14, right=8),
@@ -87,11 +121,21 @@ class LifeUpApp:
                 [t.background(), ft.Row([rail_panel, self.content], expand=True, spacing=0)], expand=True
             )
         )
-        self.refresh()
+
+    def on_resize(self, _e=None) -> None:
+        """Switch between phone and laptop layouts when the window crosses the breakpoint."""
+        mobile = is_phone(self.page)
+        if mobile != self.mobile:
+            self.mobile = mobile
+            self.entering = True
+            self.mount()
 
     def go(self, screen: str) -> None:
         self.screen = screen
-        self.rail.selected_index = [s[0] for s in SCREENS].index(screen)
+        index = [s[0] for s in SCREENS].index(screen)
+        self.rail.selected_index = index
+        if self.page.navigation_bar:
+            self.page.navigation_bar.selected_index = index
         self.entering = True
         self.refresh()
 
@@ -169,7 +213,19 @@ class LifeUpApp:
 
     # ---------- reactions ----------
 
+    def check_mastery(self) -> None:
+        """Toast when a stat reaches a new mastery tier (e.g. STR: Dad Bod -> Slim)."""
+        now = {m.stat: m for m in self.game.stats.masteries()}
+        for stat, m in now.items():
+            old = self._mastery.get(stat)
+            if old is not None and m.tier > old:
+                self.toast(
+                    f"{STAT_NAMES[stat]} mastery: {m.title}!", t.GOLD, ft.Icons.WORKSPACE_PREMIUM_ROUNDED
+                )
+        self._mastery = {stat: m.tier for stat, m in now.items()}
+
     def after_xp_change(self, before: PlayerStatus) -> None:
+        self.check_mastery()
         after = self.game.status()
         self.hero.set_stage(after.stage)
         self.refresh()
@@ -262,6 +318,52 @@ class LifeUpApp:
         self.toast(f"Synced {added} new workout(s)  {sign}{xp} XP", t.XP_GREEN, ft.Icons.FAVORITE_ROUNDED)
         self.after_xp_change(before)
 
+    # ---------- Apple Health on iPhone (HealthKit) ----------
+
+    def start_healthkit(self) -> bool:
+        """On iPhone, connect to Apple Health. Returns False anywhere else."""
+        if not on_iphone(self.page):
+            return False
+        try:
+            from flet_healthkit import HealthKit  # only installed in the iPhone build
+        except ImportError:
+            return False
+        self.healthkit = HealthKit()
+        self.page.on_app_lifecycle_state_change = self._on_lifecycle
+        self.page.run_task(self.sync_iphone_health, True)
+        return True
+
+    def _on_lifecycle(self, e: ft.AppLifecycleStateChangeEvent) -> None:
+        if e.state == ft.AppLifecycleState.RESUME:  # back from another app: grab new workouts
+            self.page.run_task(self.sync_iphone_health, True)
+
+    async def sync_iphone_health(self, quiet: bool = False) -> None:
+        """Read new workouts, calories and weight straight from Apple Health."""
+        if self._syncing or not self.healthkit:
+            return
+        self._syncing = True
+        before = self.game.status()
+        try:
+            await self.healthkit.request_access()  # Apple shows the sheet only the first time
+            since = self.game.fitness.last_import_day() or date.today() - timedelta(days=30)
+            samples = await self.healthkit.read(datetime.combine(since, time.min), datetime.now())
+            report = self.game.fitness.import_health(parse_samples(samples))
+        except Exception as err:  # noqa: BLE001 - a HealthKit hiccup must never crash the app
+            if not quiet:
+                self.toast(f"Apple Health sync failed: {err}", t.LOSS_RED, ft.Icons.ERROR_OUTLINE_ROUNDED)
+            return
+        finally:
+            self._syncing = False
+        self.ui_state["last_sync"] = datetime.now()
+        if report.workouts_added or report.xp_change or not quiet:
+            sign = "+" if report.xp_change >= 0 else ""
+            self.toast(
+                f"Apple Health: {report.workouts_added} new workout(s)  {sign}{report.xp_change} XP",
+                t.XP_GREEN,
+                ft.Icons.FAVORITE_ROUNDED,
+            )
+        self.after_xp_change(before)
+
     async def health_watch(self) -> None:
         """Checks the sync folder every 5 minutes, so phone exports show up by themselves."""
         while True:
@@ -277,7 +379,8 @@ class LifeUpApp:
         report = self.game.process_past_days()
         if report.xp_lost:
             self.toast(
-                f"While you were away: -{report.xp_lost} XP from missed dailies",
+                f"While you were away: -{report.xp_lost} XP"
+                + (" (missed dailies and workouts)" if report.workouts_lost else " from missed dailies"),
                 t.LOSS_RED,
                 ft.Icons.HEART_BROKEN_ROUNDED,
             )
@@ -291,6 +394,28 @@ class LifeUpApp:
             if date.today() != day:
                 day = date.today()
                 self.run_penalties()
+
+
+PHONE_WIDTH = 760  # narrower than this = phone layout
+
+
+def on_iphone(page: ft.Page) -> bool:
+    """True inside the real iPhone app (not a phone browser)."""
+    return page.platform == ft.PagePlatform.IOS and not page.web
+
+
+def is_phone(page: ft.Page) -> bool:
+    if on_iphone(page) or (page.platform == ft.PagePlatform.ANDROID and not page.web):
+        return True
+    return bool(page.width) and page.width < PHONE_WIDTH
+
+
+def save_file(page: ft.Page) -> Path | None:
+    """Where the save file lives. On iPhone: the app's private storage. Elsewhere: the default."""
+    if on_iphone(page):
+        folder = os.environ.get("FLET_APP_STORAGE_DATA") or str(Path.home() / "Documents")
+        return Path(folder) / "life_up.db"
+    return None  # ~/.life_up/life_up.db (or LIFE_UP_DB)
 
 
 def ask_name(page: ft.Page, on_done) -> None:
@@ -328,17 +453,21 @@ def main(page: ft.Page) -> None:
     page.window.width, page.window.height = 1240, 840
     page.window.min_width, page.window.min_height = 1000, 700
 
-    game = Game(make_engine())
+    game = Game(make_engine(save_file(page)))
     app = LifeUpApp(page, game)
 
     def start(name: str | None = None) -> None:
         if name:
             game.create_character(name)
         app.mount()
+        page.on_resize = app.on_resize
         app.run_penalties()
+        app.game.stats.sync()
+        app.check_mastery()  # remember today's tiers, so only new ones get a toast
         page.run_task(app.hero.idle_loop)
         page.run_task(app.midnight_watch)
-        page.run_task(app.health_watch)
+        if not app.start_healthkit():  # iPhone reads Health directly; the Mac watches the sync folder
+            page.run_task(app.health_watch)
 
     if game.player_name() is None:
         ask_name(page, start)

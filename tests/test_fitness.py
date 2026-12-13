@@ -188,3 +188,61 @@ def test_last_import_day_starts_a_bit_before_newest_apple_data():
     assert game.fitness.last_import_day() is None
     game.fitness.import_health(HealthBatch(energy=[ImportedEnergy(date(2026, 11, 20), 500, 1700)]))
     assert game.fitness.last_import_day() == date(2026, 11, 17)
+
+
+# ---------- live HealthKit samples (iPhone) ----------
+
+
+def _ms(text: str) -> int:
+    return int(datetime.fromisoformat(text).timestamp() * 1000)
+
+
+def test_healthkit_samples_become_a_batch():
+    from life_up.health.healthkit import parse_samples
+
+    samples = [
+        {"type": "WORKOUT", "start": _ms("2026-12-01T07:00"), "end": _ms("2026-12-01T07:45"),
+         "uuid": "W1", "source": "Watch",
+         "workout": {"activity": "TRADITIONAL_STRENGTH_TRAINING", "energy": 300,
+                     "energy_unit": "KILOCALORIE", "distance": None}},
+        {"type": "WORKOUT", "start": _ms("2026-12-01T18:00"), "end": _ms("2026-12-01T18:30"),
+         "uuid": "W2", "workout": {"activity": "RUNNING", "energy": 1255, "energy_unit": "KILOJOULE",
+                                   "distance": 5000, "distance_unit": "METER"}},
+        # The Watch and the iPhone both counted the morning: keep the bigger source, don't add them.
+        {"type": "ACTIVE_ENERGY_BURNED", "start": _ms("2026-12-01T07:10"), "end": 0, "value": 200,
+         "unit": "KILOCALORIE", "source": "Watch"},
+        {"type": "ACTIVE_ENERGY_BURNED", "start": _ms("2026-12-01T09:00"), "end": 0, "value": 150,
+         "unit": "KILOCALORIE", "source": "Watch"},
+        {"type": "ACTIVE_ENERGY_BURNED", "start": _ms("2026-12-01T07:10"), "end": 0, "value": 120,
+         "unit": "KILOCALORIE", "source": "iPhone"},
+        {"type": "BASAL_ENERGY_BURNED", "start": _ms("2026-12-01T01:00"), "end": 0, "value": 1700,
+         "unit": "KILOCALORIE", "source": "Watch"},
+        {"type": "WEIGHT", "start": _ms("2026-12-01T06:00"), "end": 0, "value": 80, "unit": "KILOGRAM"},
+        {"type": "WEIGHT", "start": _ms("2026-12-01T21:00"), "end": 0, "value": 81, "unit": "KILOGRAM"},
+    ]  # fmt: skip
+    batch = parse_samples(samples)
+
+    lift, run = batch.workouts
+    assert (lift.activity, lift.minutes, lift.active_kcal) == ("Traditional Strength Training", 45, 300)
+    assert classify(lift.activity) == "lifting" and classify(run.activity) == "cardio"
+    assert run.active_kcal == pytest.approx(300, abs=1) and run.distance_km == 5.0
+    assert lift.external_id == "hk:W1"
+
+    (day,) = batch.energy
+    assert (day.day, day.active_kcal, day.basal_kcal) == (date(2026, 12, 1), 350, 1700)
+    (weight,) = batch.weights
+    assert weight.lb == pytest.approx(178.6, abs=0.05)  # 81 kg, the later weigh-in
+
+
+def test_healthkit_import_twice_adds_nothing_new():
+    from life_up.health.healthkit import parse_samples
+
+    game = Game(make_engine(":memory:"), clock=lambda: datetime(2026, 11, 30, 8))
+    game.create_character("Ayush")
+    samples = [
+        {"type": "WORKOUT", "start": _ms("2026-12-01T07:00"), "end": _ms("2026-12-01T07:30"), "uuid": "W1",
+         "workout": {"activity": "WALKING"}},
+    ]  # fmt: skip
+    first = game.fitness.import_health(parse_samples(samples))
+    again = game.fitness.import_health(parse_samples(samples))
+    assert (first.workouts_added, again.workouts_added, again.xp_change) == (1, 0, 0)

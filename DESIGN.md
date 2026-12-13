@@ -3,7 +3,7 @@
 > Living document. Updated at the end of any session where the design changes,
 > after Ayush has been told what changed. See the Changelog at the bottom.
 >
-> Status: **v1.0**. Playable build done (Phases 0 to 2, Fitness/Health phase, part of 5). Hero art style: Korean manhwa.
+> Status: **v1.3**. Playable on the Mac and on a real iPhone. v1.3 adds character stats (STR, END, INT, DIS) with mastery tiers, a full-screen Focus timer and the Hero tab. Hero art style: Korean manhwa.
 > Items marked **(guess)** are Claude's proposals, not agreed yet.
 
 ---
@@ -13,10 +13,10 @@
 1. Make personal growth feel like a game: visible progress, clear goals, rewards.
 2. Track three kinds of activity: **quests** (big goals), **todos** (one-off tasks), **daily todos** (habits).
 3. Pull real **workout and health data** from Apple devices and turn it into XP.
-4. Run first as a **laptop (desktop) app**.
+4. Run first as a **laptop (desktop) app**, then the **same app on iPhone** (v1.1).
 5. Be a strong learning and portfolio project for Ayush.
 
-**Non-goals for v1 (guess):** multiplayer/social features, an online account system, a mobile app (beyond what Health sync needs), monetisation.
+**Non-goals for v1 (guess):** multiplayer/social features, an online account system, monetisation. (A phone app moved into scope in v1.1.)
 
 ---
 
@@ -28,12 +28,22 @@
 | **Quests** | List of quests with progress bars. Open a quest to see its todos (steps). Create / edit / complete / abandon. |
 | **Todos** | One-off todos (standalone or linked to a quest) and daily todos, filterable. |
 | **Fitness** (v1.0, was "Health") | Week summary tiles, a month calendar (cardio days blue, lifting days red, both = split tile, PT = green dot), the selected day's workouts with a quick-add form, a PT log with one-tap favourites, 14-day calories chart (active inside total), weight line chart, and the Apple Health sync card. See section 7. |
-| **Profile / Stats** | XP history chart, levels over time, rank history, longest streaks, character evolution gallery. |
+| **Hero** (v1.3, was "Stats") | Stat sheet (STR, END, INT, DIS) with each stat's mastery title and progress to the next tier, milestone badges, then the old totals, XP chart and XP log. See section 4.6. |
+| **Focus** (v1.3) | Full-screen Pomodoro timer, opened from the ⚡ Focus button on Home. See section 4.7. |
 | **Settings** | Health sync setup, XP tuning, theme, data export/backup. |
 
 > **Learning note:** listing screens before writing code is a cheap way to find missing features. Each screen also hints at the data it needs, which feeds the data model in section 6.
 
 ---
+
+## 2.0 Phone layout (v1.1)
+
+The same screens run on iPhone. Below 760 px wide (or on a real phone) the app switches to a **phone layout**:
+
+- **Bottom tab bar** (Home, Quests, Todos, Fitness, Hero) instead of the side rail, inside the iPhone safe area.
+- **One column of cards**: the hero card sits on top of Home; stat tiles stack; forms split into two rows (name + add button, then the dropdowns/numbers).
+- Smaller details: calendar cells 40 px, Stats shows 2 tiles per row and a 7-day XP chart, CSV export is hidden (it's a laptop job).
+- Resizing a laptop window across the breakpoint swaps layouts live.
 
 ## 2.1 Visual style (v0.9)
 
@@ -79,7 +89,7 @@
 | Activity | Base XP | Notes |
 |---|---|---|
 | Daily todo | 10 | Streak bonus: +5% per consecutive day, capped at +50% |
-| Todo | 25 | × difficulty: Easy 1×, Medium 2×, Hard 3× |
+| Todo | 10 | × difficulty: Easy 1×, Medium 2×, Hard 3× |
 | Quest complete | 250 | × difficulty (1×/2×/4×). Bonus on top of its todos' XP |
 | Workout (manual or Health) | 1 XP per workout minute | Capped at 120 XP/day |
 | Active energy (manual or Health) | 10 XP per 100 kcal | Capped at 50 XP/day |
@@ -147,6 +157,50 @@ Rules (numbers are guesses, tunable):
 
 > **Learning note:** loss aversion makes penalties a strong motivator, but too strong and people quit. Caps, a slow ramp, and an easy way to stop the loss keep it fair. Also notice the penalty job must be **idempotent**: running it twice for the same day must not double-charge (store the day it was applied).
 
+
+### 4.6 Character stats and mastery (v1.3)
+
+**Decided (2026-12-13):** a game needs stats. Four stats, everyone starts at **10 = an average human**.
+
+| Stat | Grows from | Gain |
+|---|---|---|
+| **STR** Strength | each lifting workout (manual or Apple Health) | +0.1 |
+| **END** Endurance | each cardio session (run, walk, bike, swim…) | +0.1 |
+| **INT** Intelligence | each finished Focus session (section 4.7) | +0.1 |
+| **DIS** Discipline | each day that passes the n − 1 daily rule | +0.1 |
+
+Keeping stats near a real human (numbers tunable):
+- **Diminishing gains:** a gain is 0.1 × 10 ÷ current value. At 10 it's +0.10, at 20 it's +0.05. Beginners grow fast, like real life. Reaching a value *s* takes about (s² − 100) ÷ 2 sessions: 11 ≈ 11, 13 ≈ 35, 16 ≈ 78, 20 ≈ 150, 25 ≈ 263.
+- **Daily cap:** at most +0.3 per stat per day, so many tiny walks can't farm END.
+- **Decay:** after 7 days with no activity for a stat, it slips 0.05 a day, never below 10 (detraining).
+- Only activity after the hero was created counts (like XP).
+- Stored as a ledger like XP: `stat_events` rows (stat, amount, day, ref). The `ref` (e.g. `workout:12`, `focus:3`, `dis:2026-12-12`, `decay:STR:2026-12-12`) is unique, so syncing twice never double-counts.
+
+**Mastery:** each stat has its own tiers, based on the **stat value** (not session counts). Reaching a tier unlocks a milestone badge on the Hero tab and a toast.
+
+| Value | STR | END | INT | DIS |
+|---|---|---|---|---|
+| 10 | Dad Bod | Couch Potato | Curious | Drifter |
+| 11 | Slim | Walker | Student | Steady |
+| 13 | Fit | Jogger | Apprentice | Consistent |
+| 16 | Athletic | Runner | Scholar | Disciplined |
+| 20 | Strong | Marathoner | Sage | Unbreakable |
+| 25 | Titan | Iron Lungs | Mastermind | Monk |
+
+**Weekly workout rule (decided):** fewer than **3 workouts** in a week (Mon to Sun, any kind) costs **−20 XP per missing workout**, checked on the next app open after the week ends. Only full weeks after the hero was created count. Stored as a `week_records` row so it's charged once.
+
+**Later (guess):** a **Skills** list (Python, SQL, Guitar…) with hours from Focus sessions linked to a skill or quest; the highest mastery title shown under the hero's name; tiers tinting the hero's aura.
+
+### 4.7 Focus timer (v1.3)
+
+- A glowing **⚡ Focus** button on Home opens the timer **full screen** (tabs hidden, like a boss fight).
+- **Sun-lamp look:** a warm background that keeps shifting: big soft blobs of amber, orange and yellow drift and breathe slowly, so some areas are more orange, others more yellow, never one flat colour.
+- Big ring that drains, time in the middle, an optional label ("Learn pandas"), dots for the 4 sessions of a set.
+- **25 min focus → 5 min break**, a **15 min break** after every 4th session (tunable later in Settings).
+- A finished focus session: **+10 XP** (source `focus`), **+INT** (section 4.6), the +XP pop. **Give up** ends it with nothing gained and no penalty. Breaks give nothing.
+- The time is worked out from the start clock, so leaving the app (or the phone locking) doesn't break it.
+- Saved in `focus_sessions` (start, minutes, label, completed).
+
 ---
 
 ## 5. Quests, todos and daily todos
@@ -213,7 +267,8 @@ BodyWeight  day (PK), lb, source
 - **Sync folder:** `iCloud Drive/Life Up` (or `~/Life Up Inbox` without iCloud; `LIFE_UP_INBOX` overrides). Files saved there on the iPhone appear on the Mac by themselves. Life Up checks it on start and every 5 minutes (and on "Sync now"), imports each file, then moves it to `imported/`.
 - **What it reads:** Apple's `export.zip` / `export.xml` (option A, streamed with `iterparse`, only days from a few days before the last import), JSON from the **Health Auto Export** iPhone app (automatic daily export, paid app; recommended), or Life Up's own simple JSON that an **iOS Shortcut** can write (option B, free).
 - **Manual:** "Import Health export" button to pick a file, plus typing workouts, PT, calories and weight by hand.
-- **Later (option C / iPhone version):** a native SwiftUI or Flet-with-Swift-bridge iPhone app reading HealthKit directly. It becomes one more reader that outputs a `HealthBatch`; nothing else changes.
+- **iPhone (v1.1, option C, decided):** the same Flet app runs on iPhone and reads HealthKit **live**: on start, whenever the app comes back to the front, and on "Sync now". It reads from 3 days before the newest imported day (30 days on the first run). This needs a tiny **Flet extension**, `extensions/flet-healthkit/`: a Python `HealthKit` service plus a Dart half that wraps the [`health`](https://pub.dev/packages/health) Flutter package. Samples come back as small dicts and `life_up/health/healthkit.py` turns them into a `HealthBatch` (energy deduped like the export reader: per source per day, biggest source wins). iOS never tells an app whether read access was denied, so the card tells the user where to switch it on.
+- **Mac and iPhone keep separate save files for now** (open question 13).
 
 All readers produce the same `HealthBatch` (workouts, energy, weights), and `FitnessService.import_health()` saves any batch.
 
@@ -235,7 +290,8 @@ All readers produce the same `HealthBatch` (workouts, energy, weights), and `Fit
 | Analytics | SQL views + CSV export; Streamlit dashboard (optional) | Feeds Tableau or Power BI (see section 8.1) |
 | Tests | **pytest** | XP/level/streak math must be unit tested |
 | Tooling | `uv` (env + packages), `ruff` (lint/format) | Modern, fast Python tooling |
-| Later: iOS | SwiftUI + HealthKit | Apple requires native iOS code for Health data; Python can't do this part |
+| iPhone (v1.1) | Same Flet app, built with `flet build ipa` on the Mac (Xcode) | One Python codebase for laptop and phone |
+| HealthKit bridge | `flet-healthkit` extension (Python service + ~100 lines of Dart around the `health` package) | Apple only exposes Health to native code; the Dart half is that native piece |
 
 **Code layout idea (guess):** keep game rules in a plain-Python `core/` package (XP, levels, ranks, streaks) with no UI imports, so it can be tested alone and reused by the UI, the Streamlit dashboard or a future API.
 
@@ -300,22 +356,26 @@ These would teach prompt design, structured outputs (JSON), API key handling, an
 | 8 | AI features | **Decided:** later phase |
 | 9 | Backup | **Decided:** local file only for now |
 | 10 | Can XP loss drop a level/rank? | **Decided:** yes, you can level down (floor: 0 XP / level 1) |
+| 13 | Sync Mac and iPhone saves | **Open:** each device has its own SQLite file for now. Options later: iCloud file sync, export/import, or a small backend |
+| 14 | iPhone approach | **Decided (v1.1):** one Python/Flet app on both, HealthKit through a Flet extension (not a Swift companion or a rewrite) |
 | 11 | Character art source | **Decided style:** Korean manhwa, original character. **Now:** Python-drawn art; AI-generated art can replace it (prompts in `docs/hero_art_prompts.md`) |
 
 ---
 
 ## 11. Build plan
 
-### Build status (2026-12-02)
+### Build status (2026-12-05)
 
 Claude built the first playable version on top of Ayush's `uv init` skeleton:
 
 - **Done:** Phase 0 (core rules + tests), Phase 1 (SQLite ledger, Home screen, hero, XP bar, dailies), Phase 2 (Todos and Quests screens, penalty job on app start and at midnight).
 - **Done from Phase 5:** Stats screen (totals, 14-day XP chart, XP log), two SQL views, CSV export.
 - **Done (v1.0):** Phase 4 as the Fitness screen: workouts, PT log, calendar, calories, weight, Apple Health sync folder + file import (`src/life_up/health/`, `db/fitness.py`).
-- **Not built yet:** Settings screen, "day starts at" time, Alembic, streak freeze, Rive hero art (Phase 3), steps import, iPhone app (Phase 6), dashboards, AI features.
+- **v1.1:** phone layout, HealthKit extension, iPhone build settings in `pyproject.toml` (`[tool.flet.ios]`), entry point `src/main.py`. Building needs Xcode on the Mac.
+- **v1.2 (first iPhone run, 2026-12-12):** runs on the iPhone. Build notes: SQLAlchemy ships as its pure-Python wheel (no compiled speedups on iOS); after each `flet build ipa` turn Xcode's User Script Sandboxing off and keep Automatic signing on.
+- **Not built yet:** Settings screen, "day starts at" time, Alembic, streak freeze, Rive hero art (Phase 3), steps import, Mac/iPhone save sync, dashboards, AI features.
 - Real layout uses uv's `src/` layout: `src/life_up/{core,db,ui}`, tests in `tests/`. Save file: `~/.life_up/life_up.db`.
-- 60 tests pass, `ruff check` clean.
+- 62 tests pass, `ruff check` clean.
 
 ### Phase 0: game engine (no UI) — **done**
 
@@ -350,7 +410,7 @@ Life_Up/
 | 3 | Animated hero (Rive), level-up / level-down / rank animations |
 | 4 | Apple Health import + Fitness screen — **done (v1.0)** |
 | 5 | Stats, SQL views, CSV export, Tableau / Power BI / Streamlit dashboards, settings, backup |
-| 6 | iPhone version / companion reading HealthKit directly (Swift, $99/yr Apple dev account to keep it installed) |
+| 6 | iPhone version: same Flet app + HealthKit extension — **in progress (v1.1)** |
 | 7 | AI features |
 
 > **Learning note:** Phase 0 builds the rules first, with tests, before any screens. That's *test-driven development* on the riskiest logic: XP math bugs would quietly corrupt every level. Pure functions in `core/` are the easiest code to test.
@@ -376,6 +436,9 @@ Questions you could be asked about a project like this:
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-05 | v1.1 | iPhone version decided and coded: same Python/Flet app on iPhone (decision 14). New section 2.0 phone layout (bottom tabs, one column). Section 7: live HealthKit sync via the `flet-healthkit` extension (Python + Dart around the `health` package), synced on open/resume. Tech stack: `flet build ipa`. Mac and iPhone saves stay separate for now (open question 13). Non-goals no longer exclude a phone app. |
+| 2026-12-12 | v1.2 | First run on a real iPhone. Todo XP lowered: base 10 (Easy 10, Medium 20, Hard 30; was 25/50/75). Phone fixes: taller bottom tab bar, wider difficulty picker, weight chart layout that debug builds accept. |
+| 2026-12-13 | v1.3 | Character stats STR/END/INT/DIS starting at 10 with diminishing gains, a +0.3/day cap and decay toward 10 (section 4.6). Mastery tiers by stat value with fun names and milestone badges. Weekly rule: fewer than 3 workouts = −20 XP each. Full-screen Focus (Pomodoro) timer with a warm sun-lamp background, +10 XP and +INT per session (section 4.7). Stats tab renamed Hero. Skills list planned for later. |
 | 2026-12-02 | v1.0 | Fitness page (section 2): workout calendar (cardio blue, lifting red, split for both, PT dot), daily workouts, PT log, calories (active/total), weight chart. Health approach decided (section 7): iCloud Drive sync folder for Health Auto Export / Shortcut JSON / export.zip, plus manual entry; iPhone HealthKit app later. Data model: Workout, PtLog, DailyEnergy, BodyWeight replace HealthSample. XP: PT 10/exercise (max 40/day, guess); training XP synced per day, none before the hero existed. Steps not imported yet. |
 | 2026-12-02 | v0.9 | Visual glow-up (new section 2.1): glass cards over a glowing gradient background, Rajdhani + Barlow fonts, rounded icons on glowing tiles, game-style hero area (platform, spotlight, sparks, rank emblem, level ring, next-form bar), smoother animations (slide-in cards, growing XP bar, floating +XP, full-screen level-up burst). |
 | 2026-12-01 | v0.8 | Hero art style decided: dark Korean manhwa, original character. New Python-drawn art for all 6 stages (`tools/hero_art.py`), shown as images with a drop-in slot for AI art; stage looks table rewritten; decision 11 updated. |

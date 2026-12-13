@@ -38,11 +38,11 @@ def test_new_player(game):
 
 def test_complete_and_undo_todo(game):
     tid = game.add_todo("Finish chapter 1", "hard")
-    assert game.complete_task(tid) == 75
+    assert game.complete_task(tid) == 30
     assert game.complete_task(tid) == 0  # no double pay
-    assert game.total_xp() == 75
+    assert game.total_xp() == 30
     assert game.todos()[0].done
-    assert game.undo_task(tid) == 75
+    assert game.undo_task(tid) == 30
     assert game.total_xp() == 0
     assert not game.todos()[0].done
 
@@ -81,8 +81,8 @@ def test_streak_and_bonus(game, clock):
 
 
 def test_penalties_and_decay(game, clock):
-    game.add_todo("Seed XP", "hard")
-    game.complete_task(game.todos()[0].id)  # 75 XP
+    for _ in range(3):
+        game.complete_task(game.add_todo("Seed XP", "hard"))  # 3 x 30 = 90 XP
     game.add_daily("A")
     game.add_daily("B")
     clock.next_day(3)  # app closed for 3 days
@@ -90,7 +90,7 @@ def test_penalties_and_decay(game, clock):
     # day 1: -10 missed; day 2: -10 missed -10 decay; day 3: -10 missed -15 decay
     assert report.days_checked == 3
     assert report.xp_lost == 55
-    assert game.total_xp() == 20
+    assert game.total_xp() == 35
     # idempotent: running again charges nothing
     assert game.process_past_days().xp_lost == 0
 
@@ -103,16 +103,16 @@ def test_xp_never_below_zero(game, clock):
 
 
 def test_level_down(game, clock):
-    for _ in range(2):
+    for _ in range(9):
         t = game.add_todo("x", "easy")
-        game.complete_task(t)
+        game.complete_task(t)  # 9 x 10 = 90 XP
     assert game.status().level.level == 1
     t = game.add_todo("y", "hard")
-    game.complete_task(t)  # 125 XP -> level 2
+    game.complete_task(t)  # 120 XP -> level 2
     assert game.status().level.level == 2
     game.add_daily("A")
     clock.next_day(3)
-    game.process_past_days()  # loses 5 + 15 + 20 = 40 XP -> 85 XP
+    game.process_past_days()  # loses 5 + 15 + 20 = 40 XP -> 80 XP
     assert game.status().level.level == 1
 
 
@@ -131,7 +131,7 @@ def test_daily_xp_view_and_export(game, tmp_path):
     t = game.add_todo("x", "medium")
     game.complete_task(t)
     days = game.daily_xp(7)
-    assert len(days) == 7 and days[-1][1] == 50
+    assert len(days) == 7 and days[-1][1] == 20
     files = game.export_csv(tmp_path)
     assert (tmp_path / "xp_events.csv").read_text().count("\n") == 2
-    assert len(files) == 11
+    assert len(files) == 14
