@@ -90,7 +90,6 @@ class LifeUpApp:
             bgcolor="#141126",
             indicator_color=ft.Colors.with_opacity(0.25, t.ACCENT),
             label_behavior=ft.NavigationBarLabelBehavior.ALWAYS_SHOW,
-            height=68,
             destinations=[
                 ft.NavigationBarDestination(icon=icon, selected_icon=sel, label=label)
                 for _, label, icon, sel, _ in SCREENS
