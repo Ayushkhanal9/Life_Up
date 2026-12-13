@@ -3,9 +3,12 @@
 import flet as ft
 
 from life_up.core import levels
+from life_up.core.stats import STAT_NAMES
 from life_up.core.streaks import required_dailies
 from life_up.ui import theme as t
 from life_up.ui.focus import open_focus
+from life_up.ui.hero import H as STAGE_H
+from life_up.ui.hero import W as STAGE_W
 
 
 def build_home(app) -> ft.Control:
@@ -40,9 +43,22 @@ def _hero_panel(app, st) -> ft.Control:
     glow = t.STAGE_GLOW[st.stage]
     rank_color = t.RANK_COLORS[st.rank]
 
+    masteries = app.game.stats.masteries()
+    # Your two best mastery titles under the name, e.g. "Scholar · Slim".
+    best = sorted(masteries, key=lambda m: (m.tier, m.value), reverse=True)[:2]
+    titles = " · ".join(m.title for m in best)
     header = ft.Row(
         [
-            ft.Column([t.label("Hunter"), t.gradient_text(st.name.upper(), 34)], spacing=0),
+            ft.Column(
+                [
+                    t.label("Hunter"),
+                    t.gradient_text(st.name.upper(), 34),
+                    ft.Text(
+                        titles, size=12, font_family="BodyBold", color=ft.Colors.with_opacity(0.6, t.TEXT)
+                    ),
+                ],
+                spacing=0,
+            ),
             _rank_emblem(st.rank, rank_color),
         ],
         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -79,7 +95,14 @@ def _hero_panel(app, st) -> ft.Control:
     return ft.Container(
         t.glass(
             ft.Column(
-                [header, ft.Container(app.hero.control, alignment=ft.Alignment.CENTER), footer],
+                [
+                    header,
+                    ft.Container(
+                        ft.Stack([app.hero.control, *_stat_hud(masteries)], width=STAGE_W, height=STAGE_H),
+                        alignment=ft.Alignment.CENTER,
+                    ),
+                    footer,
+                ],
                 spacing=4,
                 horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             ),
@@ -88,6 +111,56 @@ def _hero_panel(app, st) -> ft.Control:
         ),
         width=None if app.mobile else 400,
     )
+
+
+def _stat_hud(masteries) -> list[ft.Control]:
+    """The four stats floating faintly in the corners of the hero stage, like a game HUD."""
+    spots = {  # stat: (left side?, top)
+        "STR": (True, 34),
+        "INT": (False, 34),
+        "END": (True, 250),
+        "DIS": (False, 250),
+    }
+    out = []
+    for m in masteries:
+        left, top = spots[m.stat]
+        color = t.STAT_COLORS[m.stat]
+        align = ft.CrossAxisAlignment.START if left else ft.CrossAxisAlignment.END
+        out.append(
+            ft.Container(
+                ft.Column(
+                    [
+                        ft.Row(
+                            [
+                                ft.Icon(t.STAT_ICONS[m.stat], size=13, color=color),
+                                t.label(m.stat, 10, color),
+                            ],
+                            spacing=4,
+                            tight=True,
+                        ),
+                        ft.Text(f"{m.value:.1f}", size=22, font_family="Display", color=t.TEXT),
+                        ft.Text(m.title, size=10, color=t.TEXT_DIM),
+                        ft.Container(  # tiny bar toward the next tier
+                            ft.Container(width=46 * m.progress, height=3, border_radius=3, bgcolor=color),
+                            width=46,
+                            height=3,
+                            border_radius=3,
+                            bgcolor=t.TRACK,
+                            alignment=ft.Alignment.CENTER_LEFT,
+                        ),
+                    ],
+                    spacing=1,
+                    tight=True,
+                    horizontal_alignment=align,
+                ),
+                left=12 if left else None,
+                right=12 if not left else None,
+                top=top,
+                opacity=0.62,
+                tooltip=f"{STAT_NAMES[m.stat]}: {m.title}",
+            )
+        )
+    return out
 
 
 def _rank_emblem(rank: str, color: str) -> ft.Control:

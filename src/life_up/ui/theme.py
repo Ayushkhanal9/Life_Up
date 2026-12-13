@@ -60,7 +60,7 @@ RANK_COLORS = {
 DIFFICULTY_COLORS = {"easy": "#4ADE80", "medium": "#FACC15", "hard": "#F87171"}
 
 # Glow colour behind the hero at each stage.
-STAGE_GLOW = {1: "#64748B", 2: "#60A5FA", 3: "#38BDF8", 4: "#8B5CF6", 5: "#A855F7", 6: "#E879F9"}
+STAGE_GLOW = {1: "#7C8FC9", 2: "#60A5FA", 3: "#38BDF8", 4: "#8B5CF6", 5: "#A855F7", 6: "#E879F9"}
 
 
 def theme() -> ft.Theme:

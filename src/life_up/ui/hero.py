@@ -67,6 +67,28 @@ class Hero:
             border_radius=200,
             animate=ft.Animation(800, ft.AnimationCurve.EASE_OUT),
         )
+        # v1.5 glow-up: a soft light beam from above, a second "magic circle" ring that pulses,
+        # and HUD corner brackets so the stage reads like a game status window.
+        self.beam = ft.Container(
+            left=(W - 150) / 2,
+            top=-10,
+            width=150,
+            height=380,
+            border_radius=80,
+            animate_opacity=ft.Animation(1400, ft.AnimationCurve.EASE_IN_OUT_SINE),
+        )
+        self.outer_ring = ft.Container(
+            left=(W - 300) / 2,
+            top=352,
+            width=300,
+            height=60,
+            border_radius=200,
+            opacity=0.5,
+            scale=1.0,
+            animate_opacity=ft.Animation(1400, ft.AnimationCurve.EASE_IN_OUT_SINE),
+            animate_scale=ft.Animation(1400, ft.AnimationCurve.EASE_IN_OUT_SINE),
+        )
+        self.corners = [self._corner(left, top) for left in (True, False) for top in (True, False)]
         rnd = random.Random(3)
         self.sparks = [
             ft.Container(
@@ -85,8 +107,11 @@ class Hero:
         self.float_layer = ft.Stack(width=W, height=H)
         self.control = ft.Stack(
             [
+                *self.corners,
+                self.beam,
                 self.spotlight,
                 self.platform_glow,
+                self.outer_ring,
                 self.platform_ring,
                 *self.sparks,
                 self.figure,
@@ -96,6 +121,26 @@ class Hero:
             height=H,
         )
         self._paint()
+
+    @staticmethod
+    def _corner(left: bool, top: bool) -> ft.Container:
+        """One L-shaped HUD bracket in a corner of the stage."""
+        side = ft.BorderSide(1.5, ft.Colors.with_opacity(0.35, "#FFFFFF"))
+        none = ft.BorderSide(0, ft.Colors.TRANSPARENT)
+        return ft.Container(
+            width=22,
+            height=22,
+            left=6 if left else None,
+            right=6 if not left else None,
+            top=4 if top else None,
+            bottom=4 if not top else None,
+            border=ft.Border(
+                left=side if left else none,
+                right=side if not left else none,
+                top=side if top else none,
+                bottom=side if not top else none,
+            ),
+        )
 
     # ---------- public API ----------
 
@@ -159,6 +204,9 @@ class Hero:
         while self._alive:
             self._breath_in = not self._breath_in
             self.figure.scale = 1.018 if self._breath_in else 1.0
+            self.outer_ring.opacity = 0.85 if self._breath_in else 0.35  # the floor circle pulses
+            self.outer_ring.scale = 1.06 if self._breath_in else 1.0
+            self.beam.opacity = 1.0 if self._breath_in else 0.65
             for s in self.sparks:
                 if rnd.random() < 0.5:
                     s.offset = ft.Offset(rnd.uniform(-3, 3), rnd.uniform(-9, -2))
@@ -193,6 +241,17 @@ class Hero:
         self.platform_glow.gradient = ft.RadialGradient(
             colors=[ft.Colors.with_opacity(0.55, glow), ft.Colors.with_opacity(0, glow)]
         )
+        self.beam.gradient = ft.LinearGradient(  # soft at the sides, brightest in the middle
+            begin=ft.Alignment.CENTER_LEFT,
+            end=ft.Alignment.CENTER_RIGHT,
+            colors=[
+                ft.Colors.with_opacity(0.0, glow),
+                ft.Colors.with_opacity(0.16, glow),
+                ft.Colors.with_opacity(0.0, glow),
+            ],
+        )
+        self.outer_ring.border = ft.Border.all(1, ft.Colors.with_opacity(0.6, t.ACCENT_2))
+        self.outer_ring.shadow = ft.BoxShadow(blur_radius=18, color=ft.Colors.with_opacity(0.45, t.ACCENT_2))
         self.platform_ring.border = ft.Border.all(2, ft.Colors.with_opacity(0.8, glow))
         self.platform_ring.shadow = ft.BoxShadow(blur_radius=24, color=ft.Colors.with_opacity(0.7, glow))
         for s in self.sparks:
