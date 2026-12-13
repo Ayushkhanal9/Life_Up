@@ -47,7 +47,7 @@ module = "main"
 
 [tool.flet.ios]
 bundle_id = "com.ayushkhanal9.lifeup"  # must match the App ID in your Apple Developer account
-# team_id = "ABCDE12345"              # your Team ID (developer.apple.com > Membership)
+team_id = "48QB5RYKH7"                # Edge Software LLC team (Xcode signing)
 dependencies = ["flet-healthkit"]     # only the iPhone build gets the HealthKit bridge
 source_packages = ["sqlalchemy"]      # pure-Python install (no iOS wheel for its C speedups)
 
