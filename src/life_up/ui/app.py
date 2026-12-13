@@ -8,6 +8,7 @@ from pathlib import Path
 
 import flet as ft
 
+from life_up.core.stats import STAT_NAMES
 from life_up.db.database import make_engine
 from life_up.db.game import Game, PlayerStatus
 from life_up.health.healthkit import parse_samples
@@ -26,7 +27,7 @@ SCREENS = [
     ("quests", "Quests", ft.Icons.EMOJI_EVENTS_OUTLINED, ft.Icons.EMOJI_EVENTS_ROUNDED, build_quests),
     ("tasks", "Todos", ft.Icons.TASK_ALT_OUTLINED, ft.Icons.TASK_ALT_ROUNDED, build_tasks),
     ("fitness", "Fitness", ft.Icons.FITNESS_CENTER_OUTLINED, ft.Icons.FITNESS_CENTER_ROUNDED, build_fitness),
-    ("stats", "Stats", ft.Icons.INSIGHTS_OUTLINED, ft.Icons.INSIGHTS_ROUNDED, build_stats),
+    ("stats", "Hero", ft.Icons.SHIELD_OUTLINED, ft.Icons.SHIELD_ROUNDED, build_stats),
 ]
 
 
@@ -41,6 +42,8 @@ class LifeUpApp:
         self.shown_progress = 0.0  # what the XP bar showed last time (so it can grow from there)
         self.shown_level = status.level.level
         self._after_render: list = []
+        self.focus = None  # the open Focus timer, if any (ui/focus.py)
+        self._mastery: dict[str, int] = {}  # last seen mastery tier per stat, for "tier up" toasts
         self.entering = True  # True right after switching screens: cards slide in
         self.mobile = is_phone(page)  # phone layout: bottom tabs, one column of cards
         self.health_inbox = inbox_folder()  # iCloud Drive/Life Up: health files land here
@@ -210,7 +213,19 @@ class LifeUpApp:
 
     # ---------- reactions ----------
 
+    def check_mastery(self) -> None:
+        """Toast when a stat reaches a new mastery tier (e.g. STR: Dad Bod -> Slim)."""
+        now = {m.stat: m for m in self.game.stats.masteries()}
+        for stat, m in now.items():
+            old = self._mastery.get(stat)
+            if old is not None and m.tier > old:
+                self.toast(
+                    f"{STAT_NAMES[stat]} mastery: {m.title}!", t.GOLD, ft.Icons.WORKSPACE_PREMIUM_ROUNDED
+                )
+        self._mastery = {stat: m.tier for stat, m in now.items()}
+
     def after_xp_change(self, before: PlayerStatus) -> None:
+        self.check_mastery()
         after = self.game.status()
         self.hero.set_stage(after.stage)
         self.refresh()
@@ -364,7 +379,8 @@ class LifeUpApp:
         report = self.game.process_past_days()
         if report.xp_lost:
             self.toast(
-                f"While you were away: -{report.xp_lost} XP from missed dailies",
+                f"While you were away: -{report.xp_lost} XP"
+                + (" (missed dailies and workouts)" if report.workouts_lost else " from missed dailies"),
                 t.LOSS_RED,
                 ft.Icons.HEART_BROKEN_ROUNDED,
             )
@@ -446,6 +462,8 @@ def main(page: ft.Page) -> None:
         app.mount()
         page.on_resize = app.on_resize
         app.run_penalties()
+        app.game.stats.sync()
+        app.check_mastery()  # remember today's tiers, so only new ones get a toast
         page.run_task(app.hero.idle_loop)
         page.run_task(app.midnight_watch)
         if not app.start_healthkit():  # iPhone reads Health directly; the Mac watches the sync folder

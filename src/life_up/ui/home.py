@@ -5,26 +5,28 @@ import flet as ft
 from life_up.core import levels
 from life_up.core.streaks import required_dailies
 from life_up.ui import theme as t
+from life_up.ui.focus import open_focus
 
 
 def build_home(app) -> ft.Control:
     st = app.game.status()
     hero_panel = _hero_panel(app, st)
     xp_card = _xp_card(app, st)
+    focus_btn = _focus_button(app)
     stats_row = _stat_tiles(app, st)
     dailies = _dailies_card(app, st)
     quests = _quests_card(app)
-    app.reveal(hero_panel, xp_card, stats_row, dailies, quests)
+    app.reveal(hero_panel, xp_card, focus_btn, stats_row, dailies, quests)
 
     if app.mobile:  # phone: hero on top, everything in one scrolling column
         return ft.Column(
-            [hero_panel, xp_card, stats_row, dailies, quests, ft.Container(height=8)],
+            [hero_panel, xp_card, focus_btn, stats_row, dailies, quests, ft.Container(height=8)],
             spacing=14,
             expand=True,
             scroll=ft.ScrollMode.AUTO,
         )
     right = ft.Column(
-        [xp_card, stats_row, dailies, quests], spacing=16, expand=True, scroll=ft.ScrollMode.AUTO
+        [xp_card, focus_btn, stats_row, dailies, quests], spacing=16, expand=True, scroll=ft.ScrollMode.AUTO
     )
     return ft.Row(
         [hero_panel, right], spacing=18, vertical_alignment=ft.CrossAxisAlignment.START, expand=True
@@ -158,6 +160,32 @@ def _level_ring(st) -> ft.Control:
 
 
 # ---------- right: progress and today ----------
+
+
+def _focus_button(app) -> ft.Control:
+    """The warm 'sun lamp' button that opens the full-screen Focus timer."""
+    return ft.Container(
+        ft.Row(
+            [
+                ft.Icon(ft.Icons.BOLT_ROUNDED, color="#3B1706", size=26),
+                ft.Column(
+                    [
+                        ft.Text("Focus", size=20, font_family="Display", color="#3B1706"),
+                        ft.Text("25 min session · +10 XP · +INT", size=12, color="#5A2A0C"),
+                    ],
+                    spacing=0,
+                    expand=True,
+                ),
+                ft.Icon(ft.Icons.ARROW_FORWARD_ROUNDED, color="#3B1706"),
+            ],
+            spacing=14,
+        ),
+        padding=ft.Padding.symmetric(horizontal=18, vertical=14),
+        border_radius=20,
+        gradient=ft.LinearGradient(begin=ft.Alignment.TOP_LEFT, end=ft.Alignment.BOTTOM_RIGHT, colors=t.LAMP),
+        shadow=ft.BoxShadow(blur_radius=30, spread_radius=-8, color=ft.Colors.with_opacity(0.6, "#F97316")),
+        on_click=lambda e: open_focus(app),
+    )
 
 
 def _xp_card(app, st) -> ft.Control:

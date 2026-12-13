@@ -68,6 +68,7 @@ class FitnessService:
     def __init__(self, sessions: sessionmaker, clock: Callable[[], datetime]):
         self._sessions = sessions
         self._clock = clock
+        self.after_change: Callable[[], None] = lambda: None  # Game hooks stat syncing in here
 
     def _today(self) -> date:
         return self._clock().date()
@@ -98,7 +99,9 @@ class FitnessService:
             s.add(w)
             s.flush()
             self._sync_xp(s, start.date())
-            return w.id
+            new_id = w.id
+        self.after_change()
+        return new_id
 
     def delete_workout(self, workout_id: int) -> None:
         with self._sessions.begin() as s:
@@ -107,6 +110,7 @@ class FitnessService:
             s.delete(w)
             s.flush()
             self._sync_xp(s, day)
+        self.after_change()
 
     def workouts(self, first: date, last: date) -> list[WorkoutView]:
         """Workouts from `first` to `last` (both included), newest first."""
@@ -273,6 +277,8 @@ class FitnessService:
                 s.add(row)
             s.flush()
             xp = sum(self._sync_xp(s, d) for d in sorted(touched))
+        if added:
+            self.after_change()
         return ImportReport(added, len(batch.energy), len(batch.weights), xp)
 
     # ---------- training XP ----------

@@ -146,3 +146,45 @@ class BodyWeight(Base):
     day: Mapped[date] = mapped_column(primary_key=True)
     lb: Mapped[float]
     source: Mapped[str] = mapped_column(String(20), default="manual")
+
+
+class StatEvent(Base):
+    """One line in the stats ledger (v1.3). A stat = 10 + the sum of its rows.
+
+    `ref` names what caused it (e.g. "workout:12", "focus:3", "dis:2026-12-12",
+    "decay:STR:2026-12-12") and is unique, so syncing twice never double-counts.
+    """
+
+    __tablename__ = "stat_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    stat: Mapped[str] = mapped_column(String(3))  # STR | END | INT | DIS
+    amount: Mapped[float]
+    day: Mapped[date]
+    ref: Mapped[str] = mapped_column(String(60), unique=True)
+    note: Mapped[str] = mapped_column(default="")
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class FocusSession(Base):
+    """One finished (or abandoned) Pomodoro focus session."""
+
+    __tablename__ = "focus_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    start: Mapped[datetime]
+    minutes: Mapped[float]
+    label: Mapped[str] = mapped_column(default="")
+    completed: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class WeekRecord(Base):
+    """A finished week checked against the 3-workouts rule, so it's charged once."""
+
+    __tablename__ = "week_records"
+
+    week_start: Mapped[date] = mapped_column(primary_key=True)  # a Monday
+    workouts: Mapped[int]
+    missed: Mapped[int]
+    processed_at: Mapped[datetime] = mapped_column(default=now)
