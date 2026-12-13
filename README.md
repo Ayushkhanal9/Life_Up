@@ -111,15 +111,19 @@ Needs a Mac with **Xcode** (App Store) and **CocoaPods** (`brew install cocoapod
 2. **Your Team ID** — developer.apple.com › Membership. Put it in `pyproject.toml` (`team_id = "..."`).
 3. **Register your iPhone** — plug it in, open Xcode › Window › Devices, and turn on
    Developer Mode on the phone (Settings › Privacy & Security › Developer Mode).
-4. **Development profile** — Profiles › **+** › iOS App Development, pick the App ID, your
-   certificate and your iPhone. Download it and double-click to install.
-5. **Build:**
+4. **Build and open in Xcode:**
    ```bash
    uv sync
-   uv run flet build ipa --ios-export-method debugging
+   ./tools/build_iphone.sh
    ```
-   The first build is slow (it downloads Flutter). The `.ipa` ends up in the `build/` folder.
-6. **Install** — drag the `.ipa` onto your iPhone in Xcode › Devices (or Apple Configurator).
+   This runs `uv run flet build ipa` (the first build is slow, it downloads Flutter), switches off
+   Xcode's *User Script Sandboxing* (it blocks Flutter's copy step) and opens the Xcode project.
+   "No .ipa was produced" at the end is fine: Xcode installs straight from the project.
+5. **Run** — in Xcode check Runner › Signing & Capabilities has *Automatically manage signing*
+   ticked with your team, pick your iPhone at the top and press ▶. If the phone says
+   "Untrusted Developer": Settings › General › VPN & Device Management › trust it.
+6. Debug builds are slower and show layout mistakes as red boxes. For a smooth app: Product ›
+   Scheme › Edit Scheme › Run › Build Configuration › **Release**.
 7. Open Life Up, allow Health access, and your workouts, calories and weight sync on their own.
 
 Try it without a phone first with `uv run flet build ios-simulator` (no signing needed;
