@@ -1,0 +1,96 @@
+"""Gym log (v1.4): routines, logged sets, the overload hint, PRs and Apple Watch merging."""
+
+from datetime import datetime, timedelta
+
+import pytest
+
+from life_up.core import lifting as rules
+from life_up.db.database import make_engine
+from life_up.db.game import Game
+from life_up.health.records import HealthBatch, ImportedWorkout
+
+
+@pytest.fixture
+def game():
+    clock = lambda: datetime(2026, 12, 10, 18, 0)
+    g = Game(make_engine(":memory:"), clock=clock)
+    g.create_character("Ayush")
+    return g
+
+
+def ex_id(game, name):
+    return {n: i for i, n in game.lifting.exercises()}[name]
+
+
+def test_rules():
+    assert rules.e1rm(100, 1) == 100
+    assert rules.e1rm(150, 10) == pytest.approx(200)
+    assert rules.suggest_weight([(135, 8), (135, 8), (135, 8)], 8) == 140
+    assert rules.suggest_weight([(135, 8), (135, 7)], 8) == 135
+    assert rules.suggest_weight([], 8) is None
+    assert not rules.is_pr([(100, 5)], 0)  # first time isn't a PR
+    assert rules.is_pr([(140, 8)], rules.e1rm(135, 8))
+    assert rules.format_sets([(135, 8), (132.5, 6)]) == "135×8, 132.5×6"
+
+
+def test_starter_exercises_and_custom(game):
+    names = [n for _, n in game.lifting.exercises()]
+    assert {"Bicep Curls", "Chest Press", "Matrix Leg Curl", "Tricep Machine", "Lat Pulldown"} <= set(names)
+    a = game.lifting.add_exercise("Hip Thrust")
+    assert game.lifting.add_exercise("hip thrust") == a  # no duplicates
+
+
+def test_routine_plan_finish_and_progression(game):
+    chest, lats = ex_id(game, "Chest Press"), ex_id(game, "Lat Pulldown")
+    rid = game.lifting.save_routine("Push day", [(chest, 3, 8), (lats, 3, 10)])
+    plan = game.lifting.plan(rid)
+    assert [(p.exercise, p.sets, p.reps, p.suggested) for p in plan] == [
+        ("Chest Press", 3, 8, None),
+        ("Lat Pulldown", 3, 10, None),
+    ]
+
+    start = datetime(2026, 12, 10, 17, 0)
+    first = game.lifting.finish(
+        "Push day", start, start + timedelta(minutes=50),
+        [(chest, 1, 135, 8), (chest, 2, 135, 8), (chest, 3, 135, 8), (lats, 1, 100, 10), (lats, 2, 100, 0)],
+    )  # fmt: skip
+    assert first.prs == [] and first.pr_xp == 0
+    assert game.stats.values()["STR"] == 10.1  # it's a normal lifting workout too
+
+    plan = game.lifting.plan(rid)
+    assert plan[0].last_sets == [(135, 8), (135, 8), (135, 8)] and plan[0].suggested == 140
+    assert plan[1].last_sets == [(100, 10)]  # the 0-rep set wasn't saved
+
+    later = start + timedelta(days=2)
+    second = game.lifting.finish("Push day", later, later + timedelta(minutes=45), [(chest, 1, 140, 8)])
+    assert second.prs == ["Chest Press 140×8"] and second.pr_xp == 10
+    hist = game.lifting.history(chest)
+    assert [h[1] for h in hist] == [135, 140]
+    assert [n for _, n in game.lifting.logged_exercises()] == ["Chest Press", "Lat Pulldown"]
+
+
+def test_deleting_a_logged_workout_removes_sets_and_pr_xp(game):
+    chest = ex_id(game, "Chest Press")
+    t0 = datetime(2026, 12, 8, 17)
+    game.lifting.finish("A", t0, t0 + timedelta(minutes=30), [(chest, 1, 100, 8)])
+    xp_before = game.total_xp()
+    t1 = datetime(2026, 12, 9, 17)
+    rep = game.lifting.finish("B", t1, t1 + timedelta(minutes=30), [(chest, 1, 120, 8)])
+    assert rep.pr_xp == 10
+    game.fitness.delete_workout(rep.workout_id)
+    assert game.total_xp() == xp_before
+    assert game.lifting.last_sets(chest) == [(100, 8)]
+
+
+def test_watch_strength_workout_merges_into_the_gym_log(game):
+    chest = ex_id(game, "Chest Press")
+    t0 = datetime(2026, 12, 10, 17, 0)
+    game.lifting.finish("Push day", t0, t0 + timedelta(minutes=50), [(chest, 1, 135, 8)])
+    watch = ImportedWorkout(
+        activity="Traditional Strength Training", start=t0 + timedelta(minutes=3), minutes=48,
+        active_kcal=310, distance_km=None, external_id="hk:W9",
+    )  # fmt: skip
+    report = game.fitness.import_health(HealthBatch(workouts=[watch], energy=[], weights=[]))
+    assert report.workouts_added == 0
+    (w,) = game.fitness.workouts(t0.date(), t0.date())
+    assert w.active_kcal == 310

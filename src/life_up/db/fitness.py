@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from life_up.core import fitness as rules
 from life_up.core.penalties import apply_floor
-from life_up.db.models import BodyWeight, Character, DailyEnergy, PtLog, Workout, XpEvent
+from life_up.db.models import BodyWeight, Character, DailyEnergy, PtLog, SetLog, Workout, XpEvent
 from life_up.health.records import HealthBatch
 
 
@@ -107,6 +107,9 @@ class FitnessService:
         with self._sessions.begin() as s:
             w = s.get(Workout, workout_id)
             day = w.start.date()
+            # its gym-log sets and PR bonus go with it
+            s.execute(delete(SetLog).where(SetLog.workout_id == workout_id))
+            s.execute(delete(XpEvent).where(XpEvent.source == "pr", XpEvent.source_id == workout_id))
             s.delete(w)
             s.flush()
             self._sync_xp(s, day)
@@ -248,6 +251,11 @@ class FitnessService:
                 if w.external_id in known or w.minutes <= 0:
                     continue
                 known.add(w.external_id)
+                twin = self._logged_twin(s, w) if rules.classify(w.activity) == "lifting" else None
+                if twin is not None:  # you logged this session in the gym log: merge, don't double count
+                    twin.external_id = w.external_id
+                    twin.active_kcal = twin.active_kcal or w.active_kcal
+                    continue
                 s.add(
                     Workout(
                         activity=rules.pretty_activity(w.activity),
@@ -280,6 +288,27 @@ class FitnessService:
         if added:
             self.after_change()
         return ImportReport(added, len(batch.energy), len(batch.weights), xp)
+
+    @staticmethod
+    def _logged_twin(s: Session, w) -> Workout | None:
+        """A gym-log workout (manual, with sets) that overlaps this imported one, give or take 15 min."""
+        slack = timedelta(minutes=15)
+        for m in s.scalars(
+            select(Workout).where(
+                Workout.source == "manual",
+                Workout.external_id.is_(None),
+                Workout.kind == "lifting",
+                Workout.start <= w.start + timedelta(minutes=w.minutes) + slack,
+                Workout.start >= w.start - timedelta(hours=4),
+            )
+        ):
+            overlaps = m.start - slack <= w.start + timedelta(minutes=w.minutes) and (
+                w.start <= m.start + timedelta(minutes=m.minutes) + slack
+            )
+            has_sets = s.scalar(select(SetLog.id).where(SetLog.workout_id == m.id).limit(1)) is not None
+            if overlaps and has_sets:
+                return m
+        return None
 
     # ---------- training XP ----------
 

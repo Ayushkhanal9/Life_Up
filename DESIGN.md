@@ -3,7 +3,7 @@
 > Living document. Updated at the end of any session where the design changes,
 > after Ayush has been told what changed. See the Changelog at the bottom.
 >
-> Status: **v1.3**. Playable on the Mac and on a real iPhone. v1.3 adds character stats (STR, END, INT, DIS) with mastery tiers, a full-screen Focus timer and the Hero tab. Hero art style: Korean manhwa.
+> Status: **v1.4**. Playable on the Mac and on a real iPhone. v1.3 added character stats, mastery, the Focus timer and the Hero tab; v1.4 adds a real gym log (routines, live sets, progression, PRs). Hero art style: Korean manhwa.
 > Items marked **(guess)** are Claude's proposals, not agreed yet.
 
 ---
@@ -27,7 +27,7 @@
 | **Home** | Animated character (center), level + XP bar, rank badge, today's daily todos, active quests, streak counter. Level-up plays a celebration animation. |
 | **Quests** | List of quests with progress bars. Open a quest to see its todos (steps). Create / edit / complete / abandon. |
 | **Todos** | One-off todos (standalone or linked to a quest) and daily todos, filterable. |
-| **Fitness** (v1.0, was "Health") | Week summary tiles, a month calendar (cardio days blue, lifting days red, both = split tile, PT = green dot), the selected day's workouts with a quick-add form, a PT log with one-tap favourites, 14-day calories chart (active inside total), weight line chart, and the Apple Health sync card. See section 7. |
+| **Fitness** (v1.0, was "Health") | Week summary tiles, **Routines** and **Progress** cards (v1.4, section 7.1), a month calendar (cardio days blue, lifting days red, both = split tile, PT = green dot), the selected day's workouts with a quick-add form, a PT log with one-tap favourites, 14-day calories chart (active inside total), weight line chart, and the Apple Health sync card. See section 7. |
 | **Hero** (v1.3, was "Stats") | Stat sheet (STR, END, INT, DIS) with each stat's mastery title and progress to the next tier, milestone badges, then the old totals, XP chart and XP log. See section 4.6. |
 | **Focus** (v1.3) | Full-screen Pomodoro timer, opened from the ⚡ Focus button on Home. See section 4.7. |
 | **Settings** | Health sync setup, XP tuning, theme, data export/backup. |
@@ -276,6 +276,19 @@ All readers produce the same `HealthBatch` (workouts, energy, weights), and `Fit
 
 ---
 
+### 7.1 Gym log (v1.4)
+
+**Decided (2026-12-13):** the workout section should track lifting properly. Weights in **lb**, logged **live at the gym** on the phone.
+
+- **Exercises:** starter list Bicep Curls, Chest Press, Matrix Leg Curl, Tricep Machine, Lat Pulldown, plus your own (typed in the routine editor, no duplicates).
+- **Routines:** a saved plan, e.g. *Push day* = Chest Press 3×8, Tricep Machine 3×12. Made once, edited any time, **Start** at the gym.
+- **Live workout screen** (full screen, tabs hidden): each exercise shows its target and **what you did last time**; sets come pre-filled with last time's weight (or the hint). Tap ✓ per set; a **90 s rest timer** starts after each ✓. "Add set" for extras. **Finish** saves only ticked sets. Closing with ticked sets asks "Discard?" once.
+- **Overload hint:** if every set last time hit the target reps, suggest **+5 lb** ("Try 140 lb").
+- **Saved as** a normal lifting `Workout` (calendar, training XP and STR keep working) plus one `set_logs` row per set (weight_lb, reps). Tables: `exercises`, `routines`, `routine_items`, `set_logs` (new tables only, no changes to old ones).
+- **Progress card:** pick an exercise, see a chart of **top weight** (red) and **estimated 1RM** (green, Epley: weight × (1 + reps ÷ 30)) per session, plus "last time".
+- **PRs:** beating your best estimated 1RM on an exercise (not the first time) = a PR toast and **+10 XP** per exercise (max +30 per workout, XP source `pr`). Deleting the workout removes its sets and PR XP.
+- **Apple Watch overlap:** an imported strength workout that overlaps a gym-log session (±15 min) is merged into it (keeps the Watch calories) instead of counted twice.
+
 ## 8. Tech stack
 
 **Decided (2026-11-26): Python.** Ayush wants Python as his main language, plus SQL and BI (Power BI / Tableau) skills for data / IT / AI roles.
@@ -439,6 +452,7 @@ Questions you could be asked about a project like this:
 | 2026-12-05 | v1.1 | iPhone version decided and coded: same Python/Flet app on iPhone (decision 14). New section 2.0 phone layout (bottom tabs, one column). Section 7: live HealthKit sync via the `flet-healthkit` extension (Python + Dart around the `health` package), synced on open/resume. Tech stack: `flet build ipa`. Mac and iPhone saves stay separate for now (open question 13). Non-goals no longer exclude a phone app. |
 | 2026-12-12 | v1.2 | First run on a real iPhone. Todo XP lowered: base 10 (Easy 10, Medium 20, Hard 30; was 25/50/75). Phone fixes: taller bottom tab bar, wider difficulty picker, weight chart layout that debug builds accept. |
 | 2026-12-13 | v1.3 | Character stats STR/END/INT/DIS starting at 10 with diminishing gains, a +0.3/day cap and decay toward 10 (section 4.6). Mastery tiers by stat value with fun names and milestone badges. Weekly rule: fewer than 3 workouts = −20 XP each. Full-screen Focus (Pomodoro) timer with a warm sun-lamp background, +10 XP and +INT per session (section 4.7). Stats tab renamed Hero. Skills list planned for later. |
+| 2026-12-13 | v1.4 | Gym log (section 7.1): starter exercises + custom, routines, full-screen live workout with last-time weights, ✓ per set, 90 s rest timer and +5 lb overload hint; progress chart (top weight, est. 1RM); PR toasts +10 XP; Apple Watch strength workouts merge into logged sessions. Weights in lb. |
 | 2026-12-02 | v1.0 | Fitness page (section 2): workout calendar (cardio blue, lifting red, split for both, PT dot), daily workouts, PT log, calories (active/total), weight chart. Health approach decided (section 7): iCloud Drive sync folder for Health Auto Export / Shortcut JSON / export.zip, plus manual entry; iPhone HealthKit app later. Data model: Workout, PtLog, DailyEnergy, BodyWeight replace HealthSample. XP: PT 10/exercise (max 40/day, guess); training XP synced per day, none before the hero existed. Steps not imported yet. |
 | 2026-12-02 | v0.9 | Visual glow-up (new section 2.1): glass cards over a glowing gradient background, Rajdhani + Barlow fonts, rounded icons on glowing tiles, game-style hero area (platform, spotlight, sparks, rank emblem, level ring, next-form bar), smoother animations (slide-in cards, growing XP bar, floating +XP, full-screen level-up burst). |
 | 2026-12-01 | v0.8 | Hero art style decided: dark Korean manhwa, original character. New Python-drawn art for all 6 stages (`tools/hero_art.py`), shown as images with a drop-in slot for AI art; stage looks table rewritten; decision 11 updated. |

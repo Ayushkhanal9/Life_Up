@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from life_up.core import levels, penalties, rewards, streaks
 from life_up.core import stats as stat_rules
 from life_up.db.fitness import FitnessService
+from life_up.db.lifting import LiftingService
 from life_up.db.models import (
     Character,
     Completion,
@@ -89,6 +90,8 @@ class Game:
         self.stats = StatsService(self._sessions, clock)
         self.fitness = FitnessService(self._sessions, clock)
         self.fitness.after_change = self.stats.sync  # new workouts move STR / END
+        self.lifting = LiftingService(self._sessions, clock, self.fitness)  # gym log (v1.4)
+        self.lifting.ensure_starter_exercises()
 
     def _today(self) -> date:
         return self._clock().date()
@@ -439,6 +442,10 @@ class Game:
                 "stat_events",
                 "focus_sessions",
                 "week_records",
+                "exercises",
+                "routines",
+                "routine_items",
+                "set_logs",
                 "v_daily_xp",
                 "v_quest_progress",
             ]:

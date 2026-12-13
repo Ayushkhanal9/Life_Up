@@ -188,3 +188,57 @@ class WeekRecord(Base):
     workouts: Mapped[int]
     missed: Mapped[int]
     processed_at: Mapped[datetime] = mapped_column(default=now)
+
+
+# ---------- gym log (v1.4) ----------
+
+
+class Exercise(Base):
+    """A lift you can log, e.g. "Chest Press"."""
+
+    __tablename__ = "exercises"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class Routine(Base):
+    """A saved workout plan, e.g. "Push day"."""
+
+    __tablename__ = "routines"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(default=now)
+    items: Mapped[list["RoutineItem"]] = relationship(
+        order_by="RoutineItem.position", cascade="all, delete-orphan"
+    )
+
+
+class RoutineItem(Base):
+    """One exercise in a routine, with its target sets x reps."""
+
+    __tablename__ = "routine_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    routine_id: Mapped[int] = mapped_column(ForeignKey("routines.id"))
+    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"))
+    position: Mapped[int]
+    sets: Mapped[int] = mapped_column(default=3)
+    reps: Mapped[int] = mapped_column(default=10)
+    exercise: Mapped[Exercise] = relationship()
+
+
+class SetLog(Base):
+    """One set done in a workout: weight (lb) x reps."""
+
+    __tablename__ = "set_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workout_id: Mapped[int] = mapped_column(ForeignKey("workouts.id"))
+    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"))
+    set_no: Mapped[int]
+    weight_lb: Mapped[float]
+    reps: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(default=now)

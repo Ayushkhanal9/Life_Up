@@ -43,6 +43,7 @@ class LifeUpApp:
         self.shown_level = status.level.level
         self._after_render: list = []
         self.focus = None  # the open Focus timer, if any (ui/focus.py)
+        self.lift = None  # the open live workout, if any (ui/lift.py)
         self._mastery: dict[str, int] = {}  # last seen mastery tier per stat, for "tier up" toasts
         self.entering = True  # True right after switching screens: cards slide in
         self.mobile = is_phone(page)  # phone layout: bottom tabs, one column of cards

@@ -6,7 +6,9 @@ from datetime import date, datetime
 import flet as ft
 import flet.canvas as cv
 
+from life_up.core import lifting as lift_rules
 from life_up.ui import theme as t
+from life_up.ui.lift import open_routine_editor, start_routine
 
 KIND_LABELS = {"cardio": "Cardio", "lifting": "Lifting", "other": "Other"}
 
@@ -17,16 +19,18 @@ def build_fitness(app) -> ft.Control:
     selected = app.ui_state.setdefault("fit_day", today)
 
     tiles = _tiles(app)
+    routines = _routines_card(app)
+    progress = _progress_card(app)
     cal = _calendar_card(app, month, selected)
     day_card = _day_card(app, selected)
     pt = _pt_card(app, selected)
     energy = _energy_card(app)
     weight = _weight_card(app)
     sync = _sync_card(app)
-    app.reveal(tiles, cal, day_card, pt, energy, weight, sync)
+    app.reveal(tiles, routines, progress, cal, day_card, pt, energy, weight, sync)
     if app.mobile:  # phone: one card under another
         return ft.Column(
-            [tiles, cal, day_card, pt, energy, weight, sync, ft.Container(height=8)],
+            [tiles, routines, cal, day_card, progress, pt, energy, weight, sync, ft.Container(height=8)],
             spacing=14,
             expand=True,
             scroll=ft.ScrollMode.AUTO,
@@ -34,6 +38,7 @@ def build_fitness(app) -> ft.Control:
     return ft.Column(
         [
             tiles,
+            ft.Row([routines, progress], spacing=18, vertical_alignment=ft.CrossAxisAlignment.START),
             ft.Row(
                 [ft.Container(cal, width=420), day_card],
                 spacing=18,
@@ -46,6 +51,152 @@ def build_fitness(app) -> ft.Control:
         spacing=18,
         expand=True,
         scroll=ft.ScrollMode.AUTO,
+    )
+
+
+# ---------- gym log: routines and progression (v1.4) ----------
+
+
+def _routines_card(app) -> ft.Control:
+    routines = app.game.lifting.routines()
+    rows = []
+    for r in routines:
+        plan = " · ".join(f"{i.exercise} {i.sets}×{i.reps}" for i in r.items)
+        rows.append(
+            t.row_tile(
+                ft.Row(
+                    [
+                        ft.Column(
+                            [
+                                ft.Text(r.name, size=16, font_family="BodyBold", color=t.TEXT),
+                                t.dim(plan, 12),
+                            ],
+                            spacing=2,
+                            expand=True,
+                        ),
+                        ft.IconButton(
+                            ft.Icons.EDIT_OUTLINED,
+                            icon_size=18,
+                            icon_color=t.TEXT_DIM,
+                            tooltip="Edit",
+                            on_click=lambda e, r=r: open_routine_editor(app, r),
+                        ),
+                        ft.FilledButton(
+                            "Start",
+                            icon=ft.Icons.PLAY_ARROW_ROUNDED,
+                            on_click=lambda e, r=r: start_routine(app, r),
+                        ),
+                    ],
+                    spacing=8,
+                )
+            )
+        )
+    return t.glass(
+        ft.Column(
+            [
+                t.section_header(
+                    ft.Icons.LIST_ALT_ROUNDED,
+                    "Routines",
+                    t.LIFT_RED,
+                    ft.TextButton(
+                        "New", icon=ft.Icons.ADD_ROUNDED, on_click=lambda e: open_routine_editor(app)
+                    ),
+                ),
+                *(
+                    rows
+                    or [
+                        t.dim(
+                            "Save a routine once (e.g. Push day: Chest Press 3×8, Tricep Machine 3×12), "
+                            "then tap Start at the gym.",
+                            12,
+                        )
+                    ]
+                ),
+            ],
+            spacing=10,
+        ),
+        expand=not app.mobile,
+    )
+
+
+def _progress_card(app) -> ft.Control:
+    lifting = app.game.lifting
+    logged = lifting.logged_exercises()
+    header = t.section_header(ft.Icons.TRENDING_UP_ROUNDED, "Progress", t.XP_GREEN)
+    if not logged:
+        return t.glass(
+            ft.Column(
+                [header, t.dim("Finish a gym session and your weights per exercise show up here.", 12)],
+                spacing=10,
+            ),
+            expand=not app.mobile,
+        )
+    ids = [i for i, _ in logged]
+    current = app.ui_state.get("lift_ex")
+    if current not in ids:
+        current = ids[0]
+    history = lifting.history(current)
+    pick = ft.Dropdown(
+        value=str(current),
+        options=[ft.DropdownOption(key=str(i), text=n) for i, n in logged],
+        dense=True,
+        border_radius=12,
+        border_color=t.GLASS_BORDER,
+        width=200,
+        on_select=lambda e: app.set_ui("lift_ex", int(e.control.value)),
+    )
+    best = max(history, key=lambda h: h[2])
+    last = lifting.last_sets(current)
+    chart = cv.Canvas(height=150)
+
+    def draw(width: float, height: float):
+        shapes = []
+        if len(history) >= 2:
+            pad = 24
+            lo = min(min(h[1] for h in history), min(h[2] for h in history)) * 0.95
+            hi = max(h[2] for h in history) * 1.05
+            n = len(history)
+
+            def xy(i, v):
+                return pad + (width - 2 * pad) * i / (n - 1), pad + (height - 2 * pad) * (
+                    1 - (v - lo) / (hi - lo)
+                )
+
+            for key, color in ((2, t.XP_GREEN), (1, t.LIFT_RED)):
+                pts = [xy(i, h[key]) for i, h in enumerate(history)]
+                path = [cv.Path.MoveTo(*pts[0])] + [cv.Path.LineTo(x, y) for x, y in pts[1:]]
+                shapes.append(
+                    cv.Path(path, paint=ft.Paint(color=color, stroke_width=3, style=ft.PaintingStyle.STROKE))
+                )
+                shapes += [cv.Circle(x, y, 3.5, paint=ft.Paint(color=color)) for x, y in pts]
+        else:
+            shapes.append(
+                cv.Text(
+                    10, height / 2 - 8, "Log it twice to see a trend.", style=ft.TextStyle(color=t.TEXT_DIM)
+                )
+            )
+        chart.shapes = shapes
+        chart.update()
+
+    chart.on_resize = lambda e: draw(e.width, e.height)
+    return t.glass(
+        ft.Column(
+            [
+                ft.Row([header, pick], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, wrap=True),
+                ft.Row(
+                    [
+                        t.pill(f"Best {best[1]:g} lb", t.LIFT_RED),
+                        t.pill(f"Est. 1RM {best[2]:g} lb", t.XP_GREEN),
+                    ],
+                    spacing=8,
+                ),
+                chart,
+                t.dim(f"Last time: {lift_rules.format_sets(last)}", 12),
+            ],
+            spacing=10,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+        ),
+        expand=not app.mobile,
     )
 
 
@@ -294,6 +445,7 @@ def _day_card(app, day: date) -> ft.Control:
         app.after_xp_change(before)
 
     rows = []
+    gym = app.game.lifting.summaries([w.id for w in workouts])  # sets logged in the gym log
     for w in workouts:
         color = t.KIND_COLORS[w.kind]
         details = [f"{int(w.minutes)} min"]
@@ -310,6 +462,7 @@ def _day_card(app, day: date) -> ft.Control:
                             [
                                 ft.Text(w.activity, size=15, font_family="BodyBold", color=t.TEXT),
                                 t.dim(f"{w.start:%I:%M %p} · " + " · ".join(details), 12),
+                                *([t.dim(gym[w.id], 12)] if w.id in gym else []),
                             ],
                             spacing=0,
                             expand=True,
