@@ -35,6 +35,14 @@ CARDIO_BLUE = "#3B82F6"
 LIFT_RED = "#EF4444"
 PT_GREEN = "#34D399"
 KIND_COLORS = {"cardio": CARDIO_BLUE, "lifting": LIFT_RED, "other": "#A78BFA"}
+STAT_COLORS = {"STR": LIFT_RED, "END": CARDIO_BLUE, "INT": "#A78BFA", "DIS": "#FACC15"}
+STAT_ICONS = {
+    "STR": ft.Icons.FITNESS_CENTER_ROUNDED,
+    "END": ft.Icons.DIRECTIONS_RUN_ROUNDED,
+    "INT": ft.Icons.PSYCHOLOGY_ROUNDED,
+    "DIS": ft.Icons.SELF_IMPROVEMENT_ROUNDED,
+}
+LAMP = ["#FDE68A", "#FB923C", "#F97316"]  # Focus button / sun-lamp warm gradient
 
 GLASS_TOP = ft.Colors.with_opacity(0.09, "#FFFFFF")
 GLASS_BOTTOM = ft.Colors.with_opacity(0.03, "#FFFFFF")

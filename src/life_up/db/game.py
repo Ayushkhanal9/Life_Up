@@ -15,8 +15,22 @@ from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from life_up.core import levels, penalties, rewards, streaks
+from life_up.core import stats as stat_rules
 from life_up.db.fitness import FitnessService
-from life_up.db.models import Character, Completion, DayRecord, Quest, Task, XpEvent
+from life_up.db.models import (
+    Character,
+    Completion,
+    DayRecord,
+    FocusSession,
+    Quest,
+    Task,
+    WeekRecord,
+    Workout,
+    XpEvent,
+)
+from life_up.db.stats import StatsService
+
+FOCUS_XP = 10  # per finished Focus session (v1.3)
 
 
 @dataclass(frozen=True)
@@ -64,14 +78,17 @@ class QuestView:
 @dataclass(frozen=True)
 class PenaltyReport:
     days_checked: int
-    xp_lost: int
+    xp_lost: int  # everything lost, including workouts_lost
+    workouts_lost: int = 0  # from the weekly 3-workouts rule
 
 
 class Game:
     def __init__(self, engine: Engine, clock: Callable[[], datetime] = datetime.now):
         self._sessions = sessionmaker(engine, expire_on_commit=False)
         self._clock = clock  # swappable so tests can time-travel
+        self.stats = StatsService(self._sessions, clock)
         self.fitness = FitnessService(self._sessions, clock)
+        self.fitness.after_change = self.stats.sync  # new workouts move STR / END
 
     def _today(self) -> date:
         return self._clock().date()
@@ -275,9 +292,8 @@ class Game:
                 day, failed_before = last.day + timedelta(days=1), last.failed_days_in_row
             else:
                 first_daily = s.scalar(select(func.min(Task.created_at)).where(Task.kind == "daily"))
-                if first_daily is None:
-                    return PenaltyReport(0, 0)  # no dailies ever, nothing to judge
-                day, failed_before = first_daily.date(), 0
+                # no dailies ever: nothing to judge
+                day, failed_before = (first_daily.date() if first_daily else today), 0
 
             while day < today:
                 n_total = len(s.scalars(self._active_dailies_query(day)).all())
@@ -303,7 +319,55 @@ class Game:
                     failed_before = result.failed_days_in_row
                 checked += 1
                 day += timedelta(days=1)
-        return PenaltyReport(days_checked=checked, xp_lost=lost)
+            workouts_lost = self._process_weeks(s, today)
+        self.stats.sync()  # passed days add DIS, idle stats slip
+        return PenaltyReport(days_checked=checked, xp_lost=lost + workouts_lost, workouts_lost=workouts_lost)
+
+    def _process_weeks(self, s: Session, today: date) -> int:
+        """Weekly rule: fewer than 3 workouts in a finished week (Mon-Sun) costs XP."""
+        hero = s.scalars(select(Character)).first()
+        if hero is None:
+            return 0
+        last = s.scalars(select(WeekRecord).order_by(WeekRecord.week_start.desc())).first()
+        if last:
+            week = last.week_start + timedelta(days=7)
+        else:
+            created = hero.created_at.date()
+            week = created + timedelta(days=(7 - created.weekday()) % 7)  # first full week
+        lost = 0
+        while week + timedelta(days=7) <= today:
+            begin = datetime.combine(week, datetime.min.time())
+            n = len(
+                s.scalars(
+                    select(Workout.id).where(
+                        Workout.start >= begin, Workout.start < begin + timedelta(days=7)
+                    )
+                ).all()
+            )
+            missed = stat_rules.missed_workouts(n)
+            s.add(WeekRecord(week_start=week, workouts=n, missed=missed))
+            note = f"Only {n} workout{'s' if n != 1 else ''} in week of {week:%b %d}"
+            lost += self._charge(s, week + timedelta(days=6), missed * stat_rules.MISSED_WORKOUT_XP, note)
+            week += timedelta(days=7)
+        return lost
+
+    # ---------- Focus timer (v1.3) ----------
+
+    def complete_focus(self, start: datetime, minutes: float, label: str = "") -> int:
+        """A finished Focus session: +10 XP and +INT. Returns the XP given."""
+        with self._sessions.begin() as s:
+            f = FocusSession(start=start, minutes=minutes, label=label.strip(), completed=True)
+            s.add(f)
+            s.flush()
+            note = f"Focus: {f.label}" if f.label else "Focus session"
+            s.add(XpEvent(source="focus", source_id=f.id, amount=FOCUS_XP, note=note, for_date=start.date()))
+        self.stats.sync()
+        return FOCUS_XP
+
+    def abandon_focus(self, start: datetime, minutes: float, label: str = "") -> None:
+        """Gave up early: kept for history, no XP, no penalty."""
+        with self._sessions.begin() as s:
+            s.add(FocusSession(start=start, minutes=minutes, label=label.strip(), completed=False))
 
     def _charge(self, s: Session, day: date, penalty: int, note: str) -> int:
         if penalty <= 0:
@@ -372,6 +436,9 @@ class Game:
                 "pt_logs",
                 "daily_energy",
                 "body_weight",
+                "stat_events",
+                "focus_sessions",
+                "week_records",
                 "v_daily_xp",
                 "v_quest_progress",
             ]:

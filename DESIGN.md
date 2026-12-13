@@ -3,7 +3,7 @@
 > Living document. Updated at the end of any session where the design changes,
 > after Ayush has been told what changed. See the Changelog at the bottom.
 >
-> Status: **v1.2**. Playable on the Mac (Phases 0 to 2, Fitness/Health, part of 5); iPhone version runs on a real iPhone (debug build via Xcode). Hero art style: Korean manhwa.
+> Status: **v1.3**. Playable on the Mac and on a real iPhone. v1.3 adds character stats (STR, END, INT, DIS) with mastery tiers, a full-screen Focus timer and the Hero tab. Hero art style: Korean manhwa.
 > Items marked **(guess)** are Claude's proposals, not agreed yet.
 
 ---
@@ -28,7 +28,8 @@
 | **Quests** | List of quests with progress bars. Open a quest to see its todos (steps). Create / edit / complete / abandon. |
 | **Todos** | One-off todos (standalone or linked to a quest) and daily todos, filterable. |
 | **Fitness** (v1.0, was "Health") | Week summary tiles, a month calendar (cardio days blue, lifting days red, both = split tile, PT = green dot), the selected day's workouts with a quick-add form, a PT log with one-tap favourites, 14-day calories chart (active inside total), weight line chart, and the Apple Health sync card. See section 7. |
-| **Profile / Stats** | XP history chart, levels over time, rank history, longest streaks, character evolution gallery. |
+| **Hero** (v1.3, was "Stats") | Stat sheet (STR, END, INT, DIS) with each stat's mastery title and progress to the next tier, milestone badges, then the old totals, XP chart and XP log. See section 4.6. |
+| **Focus** (v1.3) | Full-screen Pomodoro timer, opened from the ⚡ Focus button on Home. See section 4.7. |
 | **Settings** | Health sync setup, XP tuning, theme, data export/backup. |
 
 > **Learning note:** listing screens before writing code is a cheap way to find missing features. Each screen also hints at the data it needs, which feeds the data model in section 6.
@@ -39,7 +40,7 @@
 
 The same screens run on iPhone. Below 760 px wide (or on a real phone) the app switches to a **phone layout**:
 
-- **Bottom tab bar** (Home, Quests, Todos, Fitness, Stats) instead of the side rail, inside the iPhone safe area.
+- **Bottom tab bar** (Home, Quests, Todos, Fitness, Hero) instead of the side rail, inside the iPhone safe area.
 - **One column of cards**: the hero card sits on top of Home; stat tiles stack; forms split into two rows (name + add button, then the dropdowns/numbers).
 - Smaller details: calendar cells 40 px, Stats shows 2 tiles per row and a 7-day XP chart, CSV export is hidden (it's a laptop job).
 - Resizing a laptop window across the breakpoint swaps layouts live.
@@ -155,6 +156,50 @@ Rules (numbers are guesses, tunable):
   - Because level, rank and stage are **computed from the ledger** (section 6), level-down needs no extra code: the numbers just go down.
 
 > **Learning note:** loss aversion makes penalties a strong motivator, but too strong and people quit. Caps, a slow ramp, and an easy way to stop the loss keep it fair. Also notice the penalty job must be **idempotent**: running it twice for the same day must not double-charge (store the day it was applied).
+
+
+### 4.6 Character stats and mastery (v1.3)
+
+**Decided (2026-12-13):** a game needs stats. Four stats, everyone starts at **10 = an average human**.
+
+| Stat | Grows from | Gain |
+|---|---|---|
+| **STR** Strength | each lifting workout (manual or Apple Health) | +0.1 |
+| **END** Endurance | each cardio session (run, walk, bike, swim…) | +0.1 |
+| **INT** Intelligence | each finished Focus session (section 4.7) | +0.1 |
+| **DIS** Discipline | each day that passes the n − 1 daily rule | +0.1 |
+
+Keeping stats near a real human (numbers tunable):
+- **Diminishing gains:** a gain is 0.1 × 10 ÷ current value. At 10 it's +0.10, at 20 it's +0.05. Beginners grow fast, like real life. Reaching a value *s* takes about (s² − 100) ÷ 2 sessions: 11 ≈ 11, 13 ≈ 35, 16 ≈ 78, 20 ≈ 150, 25 ≈ 263.
+- **Daily cap:** at most +0.3 per stat per day, so many tiny walks can't farm END.
+- **Decay:** after 7 days with no activity for a stat, it slips 0.05 a day, never below 10 (detraining).
+- Only activity after the hero was created counts (like XP).
+- Stored as a ledger like XP: `stat_events` rows (stat, amount, day, ref). The `ref` (e.g. `workout:12`, `focus:3`, `dis:2026-12-12`, `decay:STR:2026-12-12`) is unique, so syncing twice never double-counts.
+
+**Mastery:** each stat has its own tiers, based on the **stat value** (not session counts). Reaching a tier unlocks a milestone badge on the Hero tab and a toast.
+
+| Value | STR | END | INT | DIS |
+|---|---|---|---|---|
+| 10 | Dad Bod | Couch Potato | Curious | Drifter |
+| 11 | Slim | Walker | Student | Steady |
+| 13 | Fit | Jogger | Apprentice | Consistent |
+| 16 | Athletic | Runner | Scholar | Disciplined |
+| 20 | Strong | Marathoner | Sage | Unbreakable |
+| 25 | Titan | Iron Lungs | Mastermind | Monk |
+
+**Weekly workout rule (decided):** fewer than **3 workouts** in a week (Mon to Sun, any kind) costs **−20 XP per missing workout**, checked on the next app open after the week ends. Only full weeks after the hero was created count. Stored as a `week_records` row so it's charged once.
+
+**Later (guess):** a **Skills** list (Python, SQL, Guitar…) with hours from Focus sessions linked to a skill or quest; the highest mastery title shown under the hero's name; tiers tinting the hero's aura.
+
+### 4.7 Focus timer (v1.3)
+
+- A glowing **⚡ Focus** button on Home opens the timer **full screen** (tabs hidden, like a boss fight).
+- **Sun-lamp look:** a warm background that keeps shifting: big soft blobs of amber, orange and yellow drift and breathe slowly, so some areas are more orange, others more yellow, never one flat colour.
+- Big ring that drains, time in the middle, an optional label ("Learn pandas"), dots for the 4 sessions of a set.
+- **25 min focus → 5 min break**, a **15 min break** after every 4th session (tunable later in Settings).
+- A finished focus session: **+10 XP** (source `focus`), **+INT** (section 4.6), the +XP pop. **Give up** ends it with nothing gained and no penalty. Breaks give nothing.
+- The time is worked out from the start clock, so leaving the app (or the phone locking) doesn't break it.
+- Saved in `focus_sessions` (start, minutes, label, completed).
 
 ---
 
@@ -393,6 +438,7 @@ Questions you could be asked about a project like this:
 |---|---|---|
 | 2026-12-05 | v1.1 | iPhone version decided and coded: same Python/Flet app on iPhone (decision 14). New section 2.0 phone layout (bottom tabs, one column). Section 7: live HealthKit sync via the `flet-healthkit` extension (Python + Dart around the `health` package), synced on open/resume. Tech stack: `flet build ipa`. Mac and iPhone saves stay separate for now (open question 13). Non-goals no longer exclude a phone app. |
 | 2026-12-12 | v1.2 | First run on a real iPhone. Todo XP lowered: base 10 (Easy 10, Medium 20, Hard 30; was 25/50/75). Phone fixes: taller bottom tab bar, wider difficulty picker, weight chart layout that debug builds accept. |
+| 2026-12-13 | v1.3 | Character stats STR/END/INT/DIS starting at 10 with diminishing gains, a +0.3/day cap and decay toward 10 (section 4.6). Mastery tiers by stat value with fun names and milestone badges. Weekly rule: fewer than 3 workouts = −20 XP each. Full-screen Focus (Pomodoro) timer with a warm sun-lamp background, +10 XP and +INT per session (section 4.7). Stats tab renamed Hero. Skills list planned for later. |
 | 2026-12-02 | v1.0 | Fitness page (section 2): workout calendar (cardio blue, lifting red, split for both, PT dot), daily workouts, PT log, calories (active/total), weight chart. Health approach decided (section 7): iCloud Drive sync folder for Health Auto Export / Shortcut JSON / export.zip, plus manual entry; iPhone HealthKit app later. Data model: Workout, PtLog, DailyEnergy, BodyWeight replace HealthSample. XP: PT 10/exercise (max 40/day, guess); training XP synced per day, none before the hero existed. Steps not imported yet. |
 | 2026-12-02 | v0.9 | Visual glow-up (new section 2.1): glass cards over a glowing gradient background, Rajdhani + Barlow fonts, rounded icons on glowing tiles, game-style hero area (platform, spotlight, sparks, rank emblem, level ring, next-form bar), smoother animations (slide-in cards, growing XP bar, floating +XP, full-screen level-up burst). |
 | 2026-12-01 | v0.8 | Hero art style decided: dark Korean manhwa, original character. New Python-drawn art for all 6 stages (`tools/hero_art.py`), shown as images with a drop-in slot for AI art; stage looks table rewritten; decision 11 updated. |

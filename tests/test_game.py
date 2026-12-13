@@ -134,4 +134,4 @@ def test_daily_xp_view_and_export(game, tmp_path):
     assert len(days) == 7 and days[-1][1] == 20
     files = game.export_csv(tmp_path)
     assert (tmp_path / "xp_events.csv").read_text().count("\n") == 2
-    assert len(files) == 11
+    assert len(files) == 14

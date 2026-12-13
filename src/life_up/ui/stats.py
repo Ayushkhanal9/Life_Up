@@ -1,13 +1,16 @@
-"""Stats screen: totals, a 14-day XP chart and the XP log (all straight from the ledger)."""
+"""Hero screen (was "Stats"): the character's stat sheet and mastery (v1.3),
+then totals, a 14-day XP chart and the XP log (all straight from the ledgers)."""
 
 from pathlib import Path
 
 import flet as ft
 
+from life_up.core import stats as stat_rules
 from life_up.ui import theme as t
 
 
 def build_stats(app) -> ft.Control:
+    sheet = _stat_sheet(app)
     st = app.game.status()
     counts = app.game.counts()
     # Phone: two tiles per row, sized to the screen.
@@ -102,8 +105,94 @@ def build_stats(app) -> ft.Control:
         on_click=export,
         visible=not app.mobile,  # CSV export is for the laptop (Tableau / Power BI)
     )
-    app.reveal(tiles, chart, log)
-    return ft.Column([tiles, chart, log, export_btn], spacing=18, expand=True, scroll=ft.ScrollMode.AUTO)
+    app.reveal(sheet, tiles, chart, log)
+    return ft.Column(
+        [sheet, tiles, chart, log, export_btn], spacing=18, expand=True, scroll=ft.ScrollMode.AUTO
+    )
+
+
+# ---------- stat sheet and mastery (v1.3) ----------
+
+
+def _stat_sheet(app) -> ft.Control:
+    masteries = app.game.stats.masteries()
+    focus_done = app.game.stats.focus_count()
+    cards = [_stat_card(app, m) for m in masteries]
+    if app.mobile:
+        grid = ft.Column(cards, spacing=12)
+    else:
+        grid = ft.Column(
+            [ft.Row(cards[i : i + 2], spacing=14) for i in range(0, len(cards), 2)],
+            spacing=14,
+        )
+    return ft.Column(
+        [
+            ft.Row(
+                [
+                    t.section_header(ft.Icons.SHIELD_ROUNDED, "Stats", t.ACCENT_2),
+                    t.pill(f"{focus_done} focus sessions", t.FIRE),
+                ],
+                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            ),
+            t.dim("Everyone starts at 10, an average human. Train to grow; skip a week and it slips.", 12),
+            grid,
+        ],
+        spacing=12,
+    )
+
+
+def _stat_card(app, m: stat_rules.Mastery) -> ft.Control:
+    color = t.STAT_COLORS[m.stat]
+    tiers = stat_rules.TIERS[m.stat]
+
+    def badge(i: int, need: int, name: str) -> ft.Control:
+        unlocked = i <= m.tier
+        return ft.Container(
+            ft.Icon(
+                ft.Icons.WORKSPACE_PREMIUM_ROUNDED if unlocked else ft.Icons.LOCK_ROUNDED,
+                size=14,
+                color=color if unlocked else t.TEXT_DIM,
+            ),
+            width=26,
+            height=26,
+            border_radius=26,
+            alignment=ft.Alignment.CENTER,
+            bgcolor=ft.Colors.with_opacity(0.18, color) if unlocked else t.TRACK,
+            tooltip=f"{name} ({need})",
+        )
+
+    next_text = f"Next: {m.next_title} at {m.next_at:g}" if m.next_title else "Max mastery!"
+    return t.glass(
+        ft.Column(
+            [
+                ft.Row(
+                    [
+                        t.icon_badge(t.STAT_ICONS[m.stat], color, 44),
+                        ft.Column(
+                            [
+                                t.label(f"{m.stat} · {stat_rules.STAT_NAMES[m.stat]}"),
+                                ft.Text(m.title, size=20, font_family="Display", color=t.TEXT),
+                            ],
+                            spacing=0,
+                            expand=True,
+                        ),
+                        ft.Text(f"{m.value:.1f}", size=30, font_family="Display", color=color),
+                    ],
+                    spacing=12,
+                ),
+                t.bar(m.progress, height=8, colors=[color, "#FFFFFF"], glow=False),
+                ft.Row(
+                    [t.dim(next_text, 12), t.dim(f"from {stat_rules.STAT_SOURCES[m.stat]}", 11)],
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    wrap=True,
+                ),
+                ft.Row([badge(i, need, name) for i, (need, name) in enumerate(tiers)], spacing=6),
+            ],
+            spacing=10,
+        ),
+        expand=not app.mobile,
+        glow=color if m.tier >= 2 else None,
+    )
 
 
 def _tile(width: float, icon, caption: str, value: str, color: str) -> ft.Control:
