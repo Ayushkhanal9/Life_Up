@@ -57,7 +57,7 @@ class LifeUpApp:
             leading=ft.Container(
                 ft.Column(
                     [t.gradient_text("LIFE", 24), t.gradient_text("UP", 24)],
-                    spacing=-10,
+                    spacing=0,
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
                 padding=ft.Padding.only(top=18, bottom=22),
