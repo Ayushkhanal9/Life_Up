@@ -3,7 +3,7 @@
 > Living document. Updated at the end of any session where the design changes,
 > after Ayush has been told what changed. See the Changelog at the bottom.
 >
-> Status: **v1.1**. Playable on the Mac (Phases 0 to 2, Fitness/Health, part of 5); iPhone version coded, first device build next. Hero art style: Korean manhwa.
+> Status: **v1.2**. Playable on the Mac (Phases 0 to 2, Fitness/Health, part of 5); iPhone version runs on a real iPhone (debug build via Xcode). Hero art style: Korean manhwa.
 > Items marked **(guess)** are Claude's proposals, not agreed yet.
 
 ---
@@ -88,7 +88,7 @@ The same screens run on iPhone. Below 760 px wide (or on a real phone) the app s
 | Activity | Base XP | Notes |
 |---|---|---|
 | Daily todo | 10 | Streak bonus: +5% per consecutive day, capped at +50% |
-| Todo | 25 | × difficulty: Easy 1×, Medium 2×, Hard 3× |
+| Todo | 10 | × difficulty: Easy 1×, Medium 2×, Hard 3× |
 | Quest complete | 250 | × difficulty (1×/2×/4×). Bonus on top of its todos' XP |
 | Workout (manual or Health) | 1 XP per workout minute | Capped at 120 XP/day |
 | Active energy (manual or Health) | 10 XP per 100 kcal | Capped at 50 XP/day |
@@ -326,7 +326,8 @@ Claude built the first playable version on top of Ayush's `uv init` skeleton:
 - **Done:** Phase 0 (core rules + tests), Phase 1 (SQLite ledger, Home screen, hero, XP bar, dailies), Phase 2 (Todos and Quests screens, penalty job on app start and at midnight).
 - **Done from Phase 5:** Stats screen (totals, 14-day XP chart, XP log), two SQL views, CSV export.
 - **Done (v1.0):** Phase 4 as the Fitness screen: workouts, PT log, calendar, calories, weight, Apple Health sync folder + file import (`src/life_up/health/`, `db/fitness.py`).
-- **v1.1 (code done, first iPhone build not run yet):** phone layout, HealthKit extension, iPhone build settings in `pyproject.toml` (`[tool.flet.ios]`), entry point `src/main.py`. Building needs Xcode on the Mac.
+- **v1.1:** phone layout, HealthKit extension, iPhone build settings in `pyproject.toml` (`[tool.flet.ios]`), entry point `src/main.py`. Building needs Xcode on the Mac.
+- **v1.2 (first iPhone run, 2026-12-12):** runs on the iPhone. Build notes: SQLAlchemy ships as its pure-Python wheel (no compiled speedups on iOS); after each `flet build ipa` turn Xcode's User Script Sandboxing off and keep Automatic signing on.
 - **Not built yet:** Settings screen, "day starts at" time, Alembic, streak freeze, Rive hero art (Phase 3), steps import, Mac/iPhone save sync, dashboards, AI features.
 - Real layout uses uv's `src/` layout: `src/life_up/{core,db,ui}`, tests in `tests/`. Save file: `~/.life_up/life_up.db`.
 - 62 tests pass, `ruff check` clean.
@@ -391,6 +392,7 @@ Questions you could be asked about a project like this:
 | Date | Version | Change |
 |---|---|---|
 | 2026-12-05 | v1.1 | iPhone version decided and coded: same Python/Flet app on iPhone (decision 14). New section 2.0 phone layout (bottom tabs, one column). Section 7: live HealthKit sync via the `flet-healthkit` extension (Python + Dart around the `health` package), synced on open/resume. Tech stack: `flet build ipa`. Mac and iPhone saves stay separate for now (open question 13). Non-goals no longer exclude a phone app. |
+| 2026-12-12 | v1.2 | First run on a real iPhone. Todo XP lowered: base 10 (Easy 10, Medium 20, Hard 30; was 25/50/75). Phone fixes: taller bottom tab bar, wider difficulty picker, weight chart layout that debug builds accept. |
 | 2026-12-02 | v1.0 | Fitness page (section 2): workout calendar (cardio blue, lifting red, split for both, PT dot), daily workouts, PT log, calories (active/total), weight chart. Health approach decided (section 7): iCloud Drive sync folder for Health Auto Export / Shortcut JSON / export.zip, plus manual entry; iPhone HealthKit app later. Data model: Workout, PtLog, DailyEnergy, BodyWeight replace HealthSample. XP: PT 10/exercise (max 40/day, guess); training XP synced per day, none before the hero existed. Steps not imported yet. |
 | 2026-12-02 | v0.9 | Visual glow-up (new section 2.1): glass cards over a glowing gradient background, Rajdhani + Barlow fonts, rounded icons on glowing tiles, game-style hero area (platform, spotlight, sparks, rank emblem, level ring, next-form bar), smoother animations (slide-in cards, growing XP bar, floating +XP, full-screen level-up burst). |
 | 2026-12-01 | v0.8 | Hero art style decided: dark Korean manhwa, original character. New Python-drawn art for all 6 stages (`tools/hero_art.py`), shown as images with a drop-in slot for AI art; stage looks table rewritten; decision 11 updated. |

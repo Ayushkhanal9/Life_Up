@@ -62,7 +62,7 @@ def build_quests(app) -> ft.Control:
 def _quest_card(app, q) -> ft.Control:
     color = t.DIFFICULTY_COLORS[q.difficulty]
     step_field = t.text_field("Add a step", expand=True)
-    step_diff = t.difficulty_dropdown(width=120)
+    step_diff = t.difficulty_dropdown()
 
     def add_step(_e=None):
         if step_field.value.strip():

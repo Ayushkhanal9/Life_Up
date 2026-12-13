@@ -277,7 +277,7 @@ def text_field(hint: str, **kw) -> ft.TextField:
     )
 
 
-def difficulty_dropdown(value: str = "easy", width: int = 130) -> ft.Dropdown:
+def difficulty_dropdown(value: str = "easy", width: int = 150) -> ft.Dropdown:
     return ft.Dropdown(
         value=value,
         width=width,

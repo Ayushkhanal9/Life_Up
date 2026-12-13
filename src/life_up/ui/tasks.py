@@ -47,7 +47,7 @@ def build_tasks(app) -> ft.Control:
                         on_change=lambda e: app.set_ui("show_done", e.control.value),
                     ),
                 ),
-                t.dim("One-off tasks. Easy 25 XP, Medium 50, Hard 75."),
+                t.dim("One-off tasks. Easy 10 XP, Medium 20, Hard 30."),
                 *(
                     [
                         ft.Row([title_field, t.add_button(add_todo)]),

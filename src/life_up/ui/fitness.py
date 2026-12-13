@@ -545,7 +545,9 @@ def _weight_card(app) -> ft.Control:
             app.refresh()
 
     field.on_submit = save
-    chart = cv.Canvas(height=170, expand=True)
+    # Fixed height, full width (the Column below stretches it). No expand=True here: inside a
+    # scrolling page that asks for infinite height, which debug builds (iPhone via Xcode) reject.
+    chart = cv.Canvas(height=170)
 
     def draw(width: float, height: float):
         shapes = []
@@ -639,6 +641,7 @@ def _weight_card(app) -> ft.Control:
                 *([log_row] if app.mobile else []),
             ],
             spacing=10,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         )
     )
 
