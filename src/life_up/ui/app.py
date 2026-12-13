@@ -132,6 +132,8 @@ class LifeUpApp:
             self.mount()
 
     def go(self, screen: str) -> None:
+        if screen != self.screen:
+            self.ui_state["fit_page"] = None  # tabs always open on their overview
         self.screen = screen
         index = [s[0] for s in SCREENS].index(screen)
         self.rail.selected_index = index
@@ -232,7 +234,10 @@ class LifeUpApp:
         self.refresh()
         if after.level.level > before.level.level:
             self.page.run_task(self.hero.celebrate)
-            self._announce("LEVEL UP!", before, after, t.ACCENT_2, up=True)
+            if after.rank != before.rank:  # rank-up = evolution too, the big moment (v1.6)
+                self._announce("RANK UP!", before, after, t.GOLD, up=True)
+            else:
+                self._announce("LEVEL UP!", before, after, t.ACCENT_2, up=True)
         elif after.level.level < before.level.level:
             self.page.run_task(self.hero.sulk)
             self._announce("LEVEL DOWN", before, after, t.LOSS_RED, up=False)
@@ -455,6 +460,7 @@ def main(page: ft.Page) -> None:
     page.window.min_width, page.window.min_height = 1000, 700
 
     game = Game(make_engine(save_file(page)))
+    game.lifting.ensure_plan()  # Push/Pull A/B routines, once per save (v1.7)
     app = LifeUpApp(page, game)
 
     def start(name: str | None = None) -> None:

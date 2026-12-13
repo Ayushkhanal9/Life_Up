@@ -12,8 +12,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
 from life_up.core import lifting as rules
+from life_up.core import plan
 from life_up.db.fitness import FitnessService
-from life_up.db.models import Exercise, Routine, RoutineItem, SetLog, Workout, XpEvent
+from life_up.db.models import AppFlag, Exercise, Routine, RoutineItem, SetLog, Workout, XpEvent
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,39 @@ class LiftingService:
                 return
             for name in rules.STARTER_EXERCISES:
                 s.add(Exercise(name=name))
+
+    def ensure_plan(self) -> bool:
+        """Load the plan's routines into this save (v1.7). True if it added any.
+
+        Each batch runs once (a flag remembers it), so a routine you delete later
+        stays deleted. Routines with the same name that already exist are left alone.
+        """
+        added = False
+        for flag, names in plan.ROUTINE_BATCHES.items():
+            with self._sessions() as s:
+                if s.get(AppFlag, flag):
+                    continue
+                existing = {name.lower() for name in s.scalars(select(Routine.name))}
+            for name in names:
+                if name.lower() in existing:
+                    continue
+                items = plan.ROUTINES[name]
+                self.save_routine(name, [(self.add_exercise(ex), sets, reps) for ex, sets, reps in items])
+                added = True
+            for name, extra in plan.ROUTINE_ADDITIONS.get(flag, {}).items():
+                r = next((r for r in self.routines() if r.name.lower() == name.lower()), None)
+                if r is None:
+                    continue
+                have = {i.exercise.lower() for i in r.items}
+                new = [(ex, sets, reps) for ex, sets, reps in extra if ex.lower() not in have]
+                if new:
+                    items = [(i.exercise_id, i.sets, i.reps) for i in r.items]
+                    items += [(self.add_exercise(ex), sets, reps) for ex, sets, reps in new]
+                    self.save_routine(r.name, items, routine_id=r.id)
+                    added = True
+            with self._sessions.begin() as s:
+                s.add(AppFlag(key=flag, value="loaded"))
+        return added
 
     def exercises(self) -> list[tuple[int, str]]:
         with self._sessions() as s:
@@ -166,7 +200,8 @@ class LiftingService:
             raise ValueError("log at least one set")
         bests_before = {ex: self.best_e1rm(ex) for ex in {x[0] for x in sets}}
         minutes = max(1.0, round((end - start).total_seconds() / 60))
-        workout_id = self._fitness.add_workout(name, "lifting", minutes, start=start, notes="gym log")
+        kind = plan.ROUTINE_KIND.get(name, "lifting")  # cardio routines count toward END
+        workout_id = self._fitness.add_workout(name, kind, minutes, start=start, notes="gym log")
         names = dict(self.exercises())
         prs, pr_xp = [], 0
         with self._sessions.begin() as s:

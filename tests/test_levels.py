@@ -52,6 +52,15 @@ def test_ranks(level, rank):
     assert rank_for_level(level) == rank
 
 
-@pytest.mark.parametrize("level,stage", [(1, 1), (4, 1), (5, 2), (10, 3), (20, 4), (35, 5), (50, 6), (99, 6)])
+@pytest.mark.parametrize(
+    "level,stage", [(1, 1), (9, 1), (10, 2), (20, 3), (30, 4), (39, 4), (40, 5), (50, 6), (99, 6)]
+)
 def test_stages(level, stage):
     assert stage_for_level(level) == stage
+
+
+def test_stages_match_ranks():
+    """Every rank-up is also a hero evolution (v1.6)."""
+    from life_up.core.levels import RANKS, STAGES
+
+    assert [start for _n, start in STAGES] == [start for _n, start in RANKS]

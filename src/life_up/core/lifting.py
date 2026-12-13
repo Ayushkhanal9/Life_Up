@@ -27,6 +27,8 @@ def suggest_weight(last_sets: list[tuple[float, int]], target_reps: int) -> floa
     if not last_sets:
         return None
     top = max(w for w, _ in last_sets)
+    if top <= 0:  # bodyweight, timed or cardio move: nothing to add
+        return 0.0
     if all(r >= target_reps for _, r in last_sets):
         return top + WEIGHT_STEP_LB
     return top

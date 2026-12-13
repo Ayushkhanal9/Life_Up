@@ -7,6 +7,7 @@ import flet as ft
 import flet.canvas as cv
 
 from life_up.core import lifting as lift_rules
+from life_up.core import plan as training
 from life_up.ui import theme as t
 from life_up.ui.lift import open_routine_editor, start_routine
 
@@ -14,23 +15,26 @@ KIND_LABELS = {"cardio": "Cardio", "lifting": "Lifting", "other": "Other"}
 
 
 def build_fitness(app) -> ft.Control:
+    """Fitness overview, or one of its two sub-pages (Workouts, PT) when one is open."""
     today = date.today()
     month = app.ui_state.setdefault("fit_month", (today.year, today.month))
     selected = app.ui_state.setdefault("fit_day", today)
+    page = app.ui_state.get("fit_page")
+    if page == "workouts":
+        return _workouts_page(app, selected)
+    if page == "pt":
+        return _pt_page(app, selected)
 
     tiles = _tiles(app)
-    routines = _routines_card(app)
-    progress = _progress_card(app)
+    nav = _nav_cards(app, selected)
     cal = _calendar_card(app, month, selected)
-    day_card = _day_card(app, selected)
-    pt = _pt_card(app, selected)
     energy = _energy_card(app)
     weight = _weight_card(app)
     sync = _sync_card(app)
-    app.reveal(tiles, routines, progress, cal, day_card, pt, energy, weight, sync)
+    app.reveal(tiles, nav, cal, energy, weight, sync)
     if app.mobile:  # phone: one card under another
         return ft.Column(
-            [tiles, routines, cal, day_card, progress, pt, energy, weight, sync, ft.Container(height=8)],
+            [tiles, nav, cal, energy, weight, sync, ft.Container(height=8)],
             spacing=14,
             expand=True,
             scroll=ft.ScrollMode.AUTO,
@@ -38,13 +42,12 @@ def build_fitness(app) -> ft.Control:
     return ft.Column(
         [
             tiles,
-            ft.Row([routines, progress], spacing=18, vertical_alignment=ft.CrossAxisAlignment.START),
+            nav,
             ft.Row(
-                [ft.Container(cal, width=420), day_card],
+                [ft.Container(cal, width=420), energy],
                 spacing=18,
                 vertical_alignment=ft.CrossAxisAlignment.START,
             ),
-            ft.Row([pt, energy], spacing=18, vertical_alignment=ft.CrossAxisAlignment.START),
             weight,
             sync,
         ],
@@ -54,22 +57,175 @@ def build_fitness(app) -> ft.Control:
     )
 
 
+# ---------- overview: the two doors (v1.6) ----------
+
+
+def _open(app, page: str | None) -> None:
+    app.ui_state["fit_page"] = page
+    app.entering = True
+    app.refresh()
+
+
+def _nav_cards(app, day: date) -> ft.Control:
+    fit = app.game.fitness
+    week = fit.week_summary()
+    routines = app.game.lifting.routines()
+    day_workouts = fit.workouts(day, day)
+    day_pt = fit.pt_logs(day)
+    when = "today" if day == date.today() else day.strftime("%b %d")
+
+    def door(icon, color, title, line1, line2, target):
+        if app.mobile:  # phone: two square-ish cards side by side
+            body = ft.Column(
+                [
+                    ft.Row(
+                        [
+                            t.icon_badge(icon, color, 40),
+                            ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, color=t.TEXT_DIM, size=24),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    ),
+                    ft.Container(height=6),
+                    t.title(title, 18),
+                    t.dim(line1, 11),
+                    ft.Text(line2, size=11, color=color, font_family="BodyBold"),
+                ],
+                spacing=2,
+            )
+        else:
+            body = ft.Row(
+                [
+                    t.icon_badge(icon, color, 50),
+                    ft.Column(
+                        [
+                            t.title(title, 20),
+                            t.dim(line1, 12),
+                            ft.Text(line2, size=12, color=color, font_family="BodyBold"),
+                        ],
+                        spacing=2,
+                        expand=True,
+                    ),
+                    ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, color=t.TEXT_DIM, size=28),
+                ],
+                spacing=14,
+            )
+        return ft.Container(
+            body,
+            padding=16 if app.mobile else 18,
+            border_radius=22,
+            border=ft.Border.all(1, ft.Colors.with_opacity(0.35, color)),
+            gradient=ft.LinearGradient(
+                begin=ft.Alignment.TOP_LEFT,
+                end=ft.Alignment.BOTTOM_RIGHT,
+                colors=[ft.Colors.with_opacity(0.18, color), ft.Colors.with_opacity(0.04, color)],
+            ),
+            shadow=ft.BoxShadow(blur_radius=30, spread_radius=-10, color=ft.Colors.with_opacity(0.4, color)),
+            on_click=lambda e: _open(app, target),
+            expand=True,
+        )
+
+    phone = app.mobile
+    n_day = len(day_workouts)
+    workouts = door(
+        ft.Icons.FITNESS_CENTER_ROUNDED,
+        t.LIFT_RED,
+        "Workouts",
+        f"{len(routines)} routine{'s' if len(routines) != 1 else ''}"
+        + ("" if phone else f" · {int(week['workouts'])} this week"),
+        f"{n_day} logged {when}"
+        if n_day
+        else (f"None {when}" if phone else f"Nothing logged {when} · tap to start"),
+        "workouts",
+    )
+    pt = door(
+        ft.Icons.SELF_IMPROVEMENT_ROUNDED,
+        t.PT_GREEN,
+        "PT" if phone else "Physical therapy",
+        "Physical therapy" if phone else "Your PT exercises, one tap to log",
+        f"{len(day_pt)} done {when}" if day_pt else f"None yet {when}",
+        "pt",
+    )
+    return ft.Row([workouts, pt], spacing=12 if phone else 18, vertical_alignment=ft.CrossAxisAlignment.START)
+
+
+def _subpage_header(app, title: str, icon, color: str, day: date) -> ft.Control:
+    when = "Today" if day == date.today() else day.strftime("%A, %b %d")
+    return ft.Row(
+        [
+            ft.IconButton(
+                ft.Icons.ARROW_BACK_ROUNDED, icon_color=t.TEXT, on_click=lambda e: _open(app, None)
+            ),
+            t.icon_badge(icon, color, 36),
+            ft.Column([t.title(title, 22), t.dim(when, 12)], spacing=0),
+        ],
+        spacing=10,
+    )
+
+
+def _workouts_page(app, day: date) -> ft.Control:
+    header = _subpage_header(app, "Workouts", ft.Icons.FITNESS_CENTER_ROUNDED, t.LIFT_RED, day)
+    routines = _routines_card(app)
+    day_card = _day_card(app, day)
+    progress = _progress_card(app)
+    app.reveal(routines, day_card, progress)
+    if app.mobile:
+        body = [header, routines, day_card, progress, ft.Container(height=8)]
+    else:
+        body = [
+            header,
+            ft.Row([routines, progress], spacing=18, vertical_alignment=ft.CrossAxisAlignment.START),
+            day_card,
+        ]
+    return ft.Column(body, spacing=14 if app.mobile else 18, expand=True, scroll=ft.ScrollMode.AUTO)
+
+
+def _pt_page(app, day: date) -> ft.Control:
+    header = _subpage_header(app, "Physical therapy", ft.Icons.SELF_IMPROVEMENT_ROUNDED, t.PT_GREEN, day)
+    pt = _pt_card(app, day)
+    app.reveal(pt)
+    return ft.Column([header, pt], spacing=14, expand=True, scroll=ft.ScrollMode.AUTO)
+
+
 # ---------- gym log: routines and progression (v1.4) ----------
 
 
 def _routines_card(app) -> ft.Control:
-    routines = app.game.lifting.routines()
+    today_text, today_routine = training.today_plan(date.today().weekday())
+    plan_day = {name: i for i, (_t, name) in enumerate(training.WEEK) if name}  # routine -> weekday
+    routines = sorted(
+        app.game.lifting.routines(),
+        key=lambda r: (r.name != today_routine, plan_day.get(r.name, 7), r.name),
+    )
     rows = []
     for r in routines:
-        plan = " · ".join(f"{i.exercise} {i.sets}×{i.reps}" for i in r.items)
+        names = ", ".join(i.exercise for i in r.items)
+        plan = f"{len(r.items)} exercise{'s' if len(r.items) != 1 else ''} · {names}"
+        is_today = r.name == today_routine
         rows.append(
             t.row_tile(
                 ft.Row(
                     [
                         ft.Column(
                             [
-                                ft.Text(r.name, size=16, font_family="BodyBold", color=t.TEXT),
-                                t.dim(plan, 12),
+                                ft.Row(
+                                    [
+                                        ft.Text(r.name, size=16, font_family="BodyBold", color=t.TEXT),
+                                        *([t.pill("TODAY", t.LIFT_RED, 10)] if is_today else []),
+                                        *(
+                                            [t.dim(calendar.day_abbr[plan_day[r.name]], 11)]
+                                            if r.name in plan_day and not is_today
+                                            else []
+                                        ),
+                                    ],
+                                    spacing=8,
+                                ),
+                                ft.Text(
+                                    plan,
+                                    size=12,
+                                    color=t.TEXT_DIM,
+                                    max_lines=2,
+                                    overflow=ft.TextOverflow.ELLIPSIS,
+                                ),
                             ],
                             spacing=2,
                             expand=True,
@@ -101,6 +257,19 @@ def _routines_card(app) -> ft.Control:
                     ft.TextButton(
                         "New", icon=ft.Icons.ADD_ROUNDED, on_click=lambda e: open_routine_editor(app)
                     ),
+                ),
+                ft.Row(
+                    [
+                        ft.Icon(ft.Icons.TODAY_ROUNDED, size=16, color=t.LIFT_RED),
+                        ft.Text(
+                            f"{date.today():%A}: {today_text}",
+                            size=12,
+                            color=t.TEXT,
+                            font_family="BodyMedium",
+                            expand=True,
+                        ),
+                    ],
+                    spacing=6,
                 ),
                 *(
                     rows
@@ -210,6 +379,21 @@ def _tiles(app) -> ft.Control:
     weights = fit.weights(60)
 
     def tile(icon, color, caption, value, note):
+        if app.mobile:  # phone: three small tiles side by side, no extra note
+            return t.glass(
+                ft.Column(
+                    [
+                        t.icon_badge(icon, color, 30),
+                        ft.Text(value, size=18, font_family="Display", color=t.TEXT, no_wrap=True),
+                        t.dim(caption, 11),
+                    ],
+                    spacing=4,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                padding=ft.Padding(6, 12, 6, 12),
+                expand=True,
+                radius=18,
+            )
         return t.glass(
             ft.Row(
                 [
@@ -227,7 +411,7 @@ def _tiles(app) -> ft.Control:
                 spacing=12,
             ),
             padding=14,
-            expand=not app.mobile,
+            expand=True,
             radius=18,
         )
 
@@ -242,25 +426,33 @@ def _tiles(app) -> ft.Control:
         weight_value = f"{latest:.1f} lb"
     else:
         weight_value, weight_note = "--", "Log your weight below"
-    return (ft.Column if app.mobile else ft.Row)(
+    phone = app.mobile
+    return ft.Row(
         [
             tile(
                 ft.Icons.FITNESS_CENTER_ROUNDED,
                 t.LIFT_RED,
-                "This week",
-                f"{week['workouts']} workouts",
+                "workouts this week" if phone else "This week",
+                str(week["workouts"]) if phone else f"{week['workouts']} workouts",
                 f"{week['cardio']} cardio · {week['lifting']} lifting · {int(week['minutes'])} min",
             ),
             tile(
                 ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED,
                 t.FIRE,
-                "Today's calories",
-                f"{int(today_energy.active)} active",
+                "active kcal today" if phone else "Today's calories",
+                str(int(today_energy.active)) if phone else f"{int(today_energy.active)} active",
                 f"{int(today_energy.total)} kcal total",
             ),
-            tile(ft.Icons.MONITOR_WEIGHT_ROUNDED, t.ACCENT_2, "Weight", weight_value, weight_note),
+            tile(
+                ft.Icons.MONITOR_WEIGHT_ROUNDED,
+                t.ACCENT_2,
+                "weight" if phone else "Weight",
+                weight_value,
+                weight_note,
+            ),
         ],
-        spacing=12 if app.mobile else 14,
+        spacing=10 if phone else 14,
+        vertical_alignment=ft.CrossAxisAlignment.START,
     )
 
 
@@ -534,6 +726,62 @@ def _pt_card(app, day: date) -> ft.Control:
         fit.delete_pt(pid)
         app.after_xp_change(before)
 
+    logs = fit.pt_logs(day)
+    plan_names = {step.name.lower() for step in training.PT_BLOCK}
+    done = {p.name.lower(): p.id for p in logs}
+
+    def toggle(step):
+        pid = done.get(step.name.lower())
+        if pid:
+            delete(pid)
+        else:
+            log(step.name, step.sets, step.reps)
+
+    def log_rest(_e=None):
+        before = app.game.status()
+        for step in training.PT_BLOCK:
+            if step.name.lower() not in done:
+                fit.add_pt(step.name, step.sets, step.reps, day=day)
+        app.after_xp_change(before)
+
+    def plan_row(n: int, step) -> ft.Control:
+        is_done = step.name.lower() in done
+        target = f"{step.sets or '-'} × {step.reps}" if step.reps else (step.note or f"{step.sets} sets")
+        if step.reps and step.note:
+            target += f" · {step.note}"
+        return ft.Container(
+            ft.Row(
+                [
+                    ft.Icon(
+                        ft.Icons.CHECK_CIRCLE_ROUNDED if is_done else ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED,
+                        color=t.PT_GREEN if is_done else t.TEXT_DIM,
+                        size=22,
+                    ),
+                    ft.Column(
+                        [
+                            ft.Text(
+                                f"{n}. {step.name}",
+                                size=14,
+                                font_family="BodyMedium",
+                                color=t.TEXT_DIM if is_done else t.TEXT,
+                            ),
+                            t.dim(target, 11),
+                        ],
+                        spacing=0,
+                        expand=True,
+                    ),
+                ],
+                spacing=12,
+            ),
+            padding=ft.Padding.symmetric(horizontal=12, vertical=9),
+            border_radius=14,
+            bgcolor=ft.Colors.with_opacity(0.10 if is_done else 0.04, t.PT_GREEN if is_done else t.TEXT),
+            on_click=lambda e, st=step: toggle(st),
+        )
+
+    n_done = sum(1 for step in training.PT_BLOCK if step.name.lower() in done)
+    block = [plan_row(i + 1, step) for i, step in enumerate(training.PT_BLOCK)]
+
     favourites = [
         ft.Container(
             content=ft.Row(
@@ -552,8 +800,9 @@ def _pt_card(app, day: date) -> ft.Control:
             tooltip="Log again",
         )
         for n in fit.pt_favourites()
+        if n.lower() not in plan_names
     ]
-    rows = [
+    extra_rows = [
         t.row_tile(
             ft.Row(
                 [
@@ -569,20 +818,34 @@ def _pt_card(app, day: date) -> ft.Control:
                 ]
             )
         )
-        for p in fit.pt_logs(day)
+        for p in logs
+        if p.name.lower() not in plan_names
     ]
+    all_done = n_done == len(training.PT_BLOCK)
     return t.glass(
         ft.Column(
             [
-                t.section_header(ft.Icons.SELF_IMPROVEMENT_ROUNDED, "Physical therapy", t.PT_GREEN),
-                ft.Row(favourites, wrap=True, spacing=8, run_spacing=8)
-                if favourites
-                else t.dim("Exercises you log show up here as one-tap buttons.", 12),
-                *(rows or [t.dim("Nothing logged for this day yet.")]),
+                t.section_header(
+                    ft.Icons.SELF_IMPROVEMENT_ROUNDED,
+                    f"Daily PT block · {n_done}/{len(training.PT_BLOCK)}",
+                    t.PT_GREEN,
+                    None
+                    if all_done
+                    else ft.TextButton("All done", icon=ft.Icons.DONE_ALL_ROUNDED, on_click=log_rest),
+                ),
+                t.dim(
+                    "~30 min after 5 min easy bike. It's your warm-up too. Tap an exercise when it's done.",
+                    12,
+                ),
+                *block,
+                ft.Container(height=4),
+                t.label("Extra exercises"),
+                *([ft.Row(favourites, wrap=True, spacing=8, run_spacing=8)] if favourites else []),
+                *extra_rows,
                 ft.Row([name, sets, reps, t.add_button(add)]),
                 t.dim("XP: 10 per exercise (max 40 a day).", 11),
             ],
-            spacing=10,
+            spacing=8,
         ),
         expand=not app.mobile,
     )

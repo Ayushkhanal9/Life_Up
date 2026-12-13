@@ -94,3 +94,7 @@ def test_watch_strength_workout_merges_into_the_gym_log(game):
     assert report.workouts_added == 0
     (w,) = game.fitness.workouts(t0.date(), t0.date())
     assert w.active_kcal == 310
+
+
+def test_no_overload_hint_for_bodyweight_or_timed():
+    assert rules.suggest_weight([(0, 45), (0, 45)], 45) == 0.0

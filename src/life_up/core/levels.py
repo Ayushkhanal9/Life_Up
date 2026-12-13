@@ -52,13 +52,14 @@ RANKS: list[tuple[str, int]] = [
     ("Mythic", 50),
 ]
 
-# Hero evolution stages: (name, first level).
+# Hero evolution stages: (name, first level). Same levels as RANKS, so every
+# rank-up is also a transformation (v1.6).
 STAGES: list[tuple[str, int]] = [
     ("Recruit", 1),
-    ("Squire", 5),
-    ("Adventurer", 10),
-    ("Knight", 20),
-    ("Champion", 35),
+    ("Squire", 10),
+    ("Adventurer", 20),
+    ("Knight", 30),
+    ("Champion", 40),
     ("Legend", 50),
 ]
 

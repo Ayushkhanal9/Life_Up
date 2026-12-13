@@ -242,3 +242,12 @@ class SetLog(Base):
     weight_lb: Mapped[float]
     reps: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class AppFlag(Base):
+    """Small one-off markers, e.g. "the training plan was loaded" (v1.7)."""
+
+    __tablename__ = "app_flags"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(default="")
