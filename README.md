@@ -122,8 +122,9 @@ Needs a Mac with **Xcode** (App Store) and **CocoaPods** (`brew install cocoapod
 5. **Run** — in Xcode check Runner › Signing & Capabilities has *Automatically manage signing*
    ticked with your team, pick your iPhone at the top and press ▶. If the phone says
    "Untrusted Developer": Settings › General › VPN & Device Management › trust it.
-6. Debug builds are slower and show layout mistakes as red boxes. For a smooth app: Product ›
-   Scheme › Edit Scheme › Run › Build Configuration › **Release**.
+6. The script sets ▶ to build **Release**, so the app is fast and opens from its icon later
+   without Xcode (iOS only lets *debug* Flutter apps start from Xcode). To chase a layout bug,
+   switch back to Debug in Product › Scheme › Edit Scheme › Run: it shows mistakes as red boxes.
 7. Open Life Up, allow Health access, and your workouts, calories and weight sync on their own.
 
 Try it without a phone first with `uv run flet build ios-simulator` (no signing needed;
