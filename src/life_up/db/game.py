@@ -171,6 +171,17 @@ class Game:
         with self._sessions.begin() as s:
             s.get(Task, task_id).archived_at = self._clock()
 
+    def delete_task(self, task_id: int) -> int:
+        """Delete a task for good (it was a mistake). Takes back the XP it gave
+        (for a daily: only today's; past days are already judged). Returns XP removed.
+        Use archive_task to put away something you're done with and keep its history."""
+        taken = self.undo_task(task_id)
+        with self._sessions.begin() as s:
+            for c in s.scalars(select(Completion).where(Completion.task_id == task_id)):
+                s.delete(c)
+            s.delete(s.get(Task, task_id))
+        return taken
+
     # ---------- listing ----------
 
     def dailies(self) -> list[TaskView]:
@@ -181,11 +192,17 @@ class Game:
             xp = rewards.daily_xp(self._past_streak())
             return [self._view(t, t.id in done_ids, xp) for t in tasks]
 
-    def todos(self, quest_id: int | None = None, include_done: bool = True) -> list[TaskView]:
+    def todos(
+        self, quest_id: int | None = None, include_done: bool = True, standalone: bool = False
+    ) -> list[TaskView]:
+        """Todos, oldest first. `quest_id` = only that quest's steps; `standalone` = only
+        todos that aren't a quest step (the Todos tab)."""
         with self._sessions() as s:
             query = select(Task).where(Task.kind == "todo", Task.archived_at.is_(None))
             if quest_id is not None:
                 query = query.where(Task.quest_id == quest_id)
+            if standalone:
+                query = query.where(Task.quest_id.is_(None))
             done_ids = self._done_ids(s)
             views = [
                 self._view(t, t.id in done_ids, rewards.todo_xp(t.difficulty))

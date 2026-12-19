@@ -98,3 +98,14 @@ def test_watch_strength_workout_merges_into_the_gym_log(game):
 
 def test_no_overload_hint_for_bodyweight_or_timed():
     assert rules.suggest_weight([(0, 45), (0, 45)], 45) == 0.0
+
+
+def test_timed_exercises():
+    assert rules.timed_unit("Easy Cardio (min)") == "min"
+    assert rules.timed_unit("Hip Flexor Stretch (sec)") == "sec"
+    assert rules.timed_unit("Chest Press") is None
+    assert rules.display_name("Hamstring Stretch (sec)") == "Hamstring Stretch"
+    assert rules.display_name("Chest Press") == "Chest Press"
+    assert rules.timed_unit("Bike Intervals (sec hard)") == "sec"
+    assert rules.display_name("Bike Intervals (sec hard)") == "Bike Intervals (hard)"
+    assert rules.timed_unit("Dead Bug (per side)") is None

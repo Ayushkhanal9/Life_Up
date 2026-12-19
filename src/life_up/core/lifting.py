@@ -3,6 +3,8 @@
 Pure functions, no database. Weights are in pounds.
 """
 
+import re
+
 STARTER_EXERCISES = ("Bicep Curls", "Chest Press", "Matrix Leg Curl", "Tricep Machine", "Lat Pulldown")
 WEIGHT_STEP_LB = 5  # how much the overload hint adds
 REST_SECONDS = 90  # rest timer between sets
@@ -46,3 +48,23 @@ def is_pr(new_sets: list[tuple[float, int]], previous_best: float) -> bool:
 def format_sets(sets: list[tuple[float, int]]) -> str:
     """[(135, 8), (135, 8)] -> '135×8, 135×8'."""
     return ", ".join(f"{w:g}×{r}" for w, r in sets)
+
+
+_TIMED = re.compile(r"\((min|sec)\b\s*([^)]*)\)", re.IGNORECASE)
+
+
+def timed_unit(name: str) -> str | None:
+    """'Plank (sec)' -> 'sec', 'Easy Cardio (min)' -> 'min', 'Bench Press' -> None.
+
+    Timed moves have no weight: the one number you log is the time."""
+    m = _TIMED.search(name)
+    return m.group(1).lower() if m else None
+
+
+def display_name(name: str) -> str:
+    """The name without its time tag: 'Plank (sec)' -> 'Plank', 'Bike (sec hard)' -> 'Bike (hard)'."""
+
+    def keep_rest(m: re.Match) -> str:
+        return f"({m.group(2).strip()})" if m.group(2).strip() else ""
+
+    return re.sub(r"\s+", " ", _TIMED.sub(keep_rest, name)).strip()

@@ -3,7 +3,7 @@
 > Living document. Updated at the end of any session where the design changes,
 > after Ayush has been told what changed. See the Changelog at the bottom.
 >
-> Status: **v1.7**. Playable on the Mac and on a real iPhone. v1.3 added character stats, mastery, the Focus timer and the Hero tab; v1.4 added a real gym log; v1.5 restyles the Home hero card as a game HUD; v1.6 lines hero evolutions up with rank-ups and splits Fitness into Workouts/PT pages; v1.7 adds Ayush's training plan. Hero art style: Korean manhwa.
+> Status: **v1.8**. Playable on the Mac and on a real iPhone. v1.3 added character stats, mastery, the Focus timer and the Hero tab; v1.4 added a real gym log; v1.5 restyles the Home hero card as a game HUD; v1.6 lines hero evolutions up with rank-ups and splits Fitness into Workouts/PT pages; v1.7 adds Ayush's training plan; v1.8 tidies the Todos tab and live workout (progressive disclosure). Hero art style: Korean manhwa.
 > Items marked **(guess)** are Claude's proposals, not agreed yet.
 
 ---
@@ -25,8 +25,8 @@
 | Screen | What's on it |
 |---|---|
 | **Home** | Animated character (center), level + XP bar, rank badge, today's daily todos, active quests, streak counter. Level-up plays a celebration animation. |
-| **Quests** | List of quests with progress bars. Open a quest to see its todos (steps). Create / edit / complete / abandon. |
-| **Todos** | One-off todos (standalone or linked to a quest) and daily todos, filterable. |
+| **Quests** | Slim folded quest cards (name, difficulty, steps, reward, thin progress bar). Tap to open its steps and a ghost "Add a step" row; Abandon / Finish early hide in a ⋯ menu. Ready quests show CLAIM even when folded. New quest = ghost row (name + E/M/H). Completed quests fold into one line (v1.8). |
+| **Todos** | Standalone one-off todos and daily todos. Quest steps show only on the Quests tab (v1.8). Adding is tucked away: a faint "ghost" row at the bottom of each list turns into a slim input with E / M / H difficulty dots when tapped. "Show done" is an eye icon. **Swipe a row left** (like iPhone Mail) for **Archive** (put away, keeps XP and history) and **Delete** (a mistake: removed and its XP taken back; for a daily only today's XP). |
 | **Fitness** (v1.0, was "Health") | Week summary tiles, **Routines** and **Progress** cards (v1.4, section 7.1), a month calendar (cardio days blue, lifting days red, both = split tile, PT = green dot), the selected day's workouts with a quick-add form, a PT log with one-tap favourites, 14-day calories chart (active inside total), weight line chart, and the Apple Health sync card. See section 7. |
 | **Hero** (v1.3, was "Stats") | Stat sheet (STR, END, INT, DIS) with each stat's mastery title and progress to the next tier, milestone badges, then the old totals, XP chart and XP log. See section 4.6. |
 | **Focus** (v1.3) | Full-screen Pomodoro timer, opened from the ⚡ Focus button on Home. See section 4.7. |
@@ -286,7 +286,7 @@ All readers produce the same `HealthBatch` (workouts, energy, weights), and `Fit
 
 - **Exercises:** starter list Bicep Curls, Chest Press, Matrix Leg Curl, Tricep Machine, Lat Pulldown, plus your own (typed in the routine editor, no duplicates).
 - **Routines:** a saved plan, e.g. *Push day* = Chest Press 3×8, Tricep Machine 3×12. Made once, edited any time, **Start** at the gym.
-- **Live workout screen** (full screen, tabs hidden): each exercise shows its target and **what you did last time**; sets come pre-filled with last time's weight (or the hint). Tap ✓ per set; a **90 s rest timer** starts after each ✓. "Add set" for extras. **Finish** saves only ticked sets. Closing with ticked sets asks "Discard?" once.
+- **Live workout screen** (full screen, tabs hidden): each exercise shows its target and **what you did last time**; sets come pre-filled with last time's weight (or the hint). Tap ✓ per set; a **90 s rest timer** starts after each ✓. "Add set" for extras. **Finish** saves only ticked sets. v1.8 layout: a compact set table (SET · LAST · LB · REPS · ✓) per exercise, ticked sets turn green, a per-exercise counter and an overall "x of y sets" bar; timed moves (name tagged `(min)` / `(sec)`) log only the time, with no lb box and no +5 lb hint. Closing with ticked sets asks "Discard?" once.
 - **Overload hint:** if every set last time hit the target reps, suggest **+5 lb** ("Try 140 lb").
 - **Saved as** a normal lifting `Workout` (calendar, training XP and STR keep working) plus one `set_logs` row per set (weight_lb, reps). Tables: `exercises`, `routines`, `routine_items`, `set_logs` (new tables only, no changes to old ones).
 - **Progress card:** pick an exercise, see a chart of **top weight** (red) and **estimated 1RM** (green, Epley: weight × (1 + reps ÷ 30)) per session, plus "last time".
@@ -489,3 +489,4 @@ Questions you could be asked about a project like this:
 | 2026-11-26 | v0.1 | First draft: screens, character stages, XP/level/rank rules, data model, Apple Health options, tech stack proposal, open questions. |
 | 2026-12-13 | v1.6 | Hero stages now change at the same levels as ranks (1, 10, 20, 30, 40, 50; was 1, 5, 10, 20, 35, 50), so every rank-up is a transformation. New stage looks and VRoid Studio art tips (section 3). |
 | 2026-12-13 | v1.7 | Fitness overview with tappable Workouts / PT cards (side by side on phone) opening their own pages. Ayush's training plan (section 7.2): daily PT block as a checklist, a routine for every day Mon–Sat (Push A, Pull A, Conditioning, Push B, Pull B, Long Cardio) loaded once, today's routine highlighted. |
+| 2026-12-19 | v1.8 | Progressive disclosure: Todos tab no longer lists quest steps (they live on Quests) and drops the always-open add form for a ghost row at the bottom (picked from 3 prototypes). Quests page: folded quest cards, ghost rows for new quests and steps, rare actions in a ⋯ menu. Swipe left on a todo for Archive / Delete (replaces the archive icon; Delete takes back the XP). Live workout restyled as a compact set table with last-time per set, green ticked sets, progress bar; timed exercises log time only. |
