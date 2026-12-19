@@ -37,8 +37,8 @@ def build_tasks(app) -> ft.Control:
     todo_rows = [task_row(app, x) for x in todos]
     daily_rows = [task_row(app, d) for d in dailies]
 
-    todo_rows.append(_ghost_adder(app, "todo", "Add a todo", add_todo, with_difficulty=True))
-    daily_rows.append(_ghost_adder(app, "daily", "Add a daily habit", add_daily, with_difficulty=False))
+    todo_rows.append(ghost_adder(app, "todo", "Add a todo", add_todo, with_difficulty=True))
+    daily_rows.append(ghost_adder(app, "daily", "Add a daily habit", add_daily, with_difficulty=False))
 
     todo_box = t.glass(
         ft.Column(
@@ -74,12 +74,21 @@ def build_tasks(app) -> ft.Control:
 # ---------- the add controls ----------
 
 
-def _ghost_adder(app, key: str, hint: str, on_add, with_difficulty: bool) -> ft.Control:
-    """A quiet dashed row at the end of the list. Tap it and it becomes the composer."""
+def ghost_adder(
+    app, key: str, hint: str, on_add, with_difficulty: bool, xp_for=rewards.todo_xp, default: str = "easy"
+) -> ft.Control:
+    """A quiet row at the end of a list. Tap it and it becomes the composer.
+    `xp_for(difficulty)` is shown on the E / M / H dots' tooltips."""
     state_key = f"ghost_{key}"
     if app.ui_state.get(state_key):
         return _composer(
-            hint, on_add, with_difficulty, on_close=lambda e: app.set_ui(state_key, False), autofocus=True
+            hint,
+            on_add,
+            with_difficulty,
+            on_close=lambda e: app.set_ui(state_key, False),
+            autofocus=True,
+            xp_for=xp_for,
+            default=default,
         )
     return ft.Container(
         content=ft.Row(
@@ -102,9 +111,17 @@ def _ghost_adder(app, key: str, hint: str, on_add, with_difficulty: bool) -> ft.
     )
 
 
-def _composer(hint: str, on_add, with_difficulty: bool, on_close=None, autofocus=False) -> ft.Control:
+def _composer(
+    hint: str,
+    on_add,
+    with_difficulty: bool,
+    on_close=None,
+    autofocus=False,
+    xp_for=rewards.todo_xp,
+    default: str = "easy",
+) -> ft.Control:
     """One slim row: type a name, tap E / M / H, press Enter. Same size as a todo row."""
-    chosen = {"diff": "easy"}
+    chosen = {"diff": default}
     field = ft.TextField(
         hint_text=hint,
         border=ft.InputBorder.NONE,
@@ -118,7 +135,7 @@ def _composer(hint: str, on_add, with_difficulty: bool, on_close=None, autofocus
     dots = ft.Row(spacing=4, tight=True)
 
     def paint():
-        dots.controls = [_diff_dot(d, d == chosen["diff"], pick) for d in DIFFS]
+        dots.controls = [_diff_dot(d, d == chosen["diff"], pick, xp_for) for d in DIFFS]
 
     def pick(d):
         chosen["diff"] = d
@@ -157,7 +174,7 @@ def _composer(hint: str, on_add, with_difficulty: bool, on_close=None, autofocus
     )
 
 
-def _diff_dot(diff: str, selected: bool, on_pick) -> ft.Control:
+def _diff_dot(diff: str, selected: bool, on_pick, xp_for=rewards.todo_xp) -> ft.Control:
     color = t.DIFFICULTY_COLORS[diff]
     return ft.Container(
         content=ft.Text(
@@ -169,7 +186,7 @@ def _diff_dot(diff: str, selected: bool, on_pick) -> ft.Control:
         alignment=ft.Alignment.CENTER,
         bgcolor=color if selected else ft.Colors.with_opacity(0.10, color),
         border=ft.Border.all(1, ft.Colors.with_opacity(0.5, color)),
-        tooltip=f"{diff.capitalize()} · {rewards.todo_xp(diff)} XP",
+        tooltip=f"{diff.capitalize()} · {xp_for(diff):,} XP",
         on_click=lambda e: on_pick(diff),
     )
 
@@ -186,12 +203,12 @@ ACTION_W = 74  # width of each swipe action (Archive, Delete)
 ROW_BG = "#1D1A31"  # solid, so the actions don't show through a closed row
 
 
-def task_row(app, task) -> ft.Control:
+def task_row(app, task, show_quest: bool = True) -> ft.Control:
     """A todo row. Swipe left (like iPhone Mail) to show Archive and Delete."""
     badges = []
     if task.kind == "todo":
         badges.append(t.pill(task.difficulty.upper(), t.DIFFICULTY_COLORS[task.difficulty]))
-    if task.quest_title:
+    if task.quest_title and show_quest:
         badges.append(t.pill(task.quest_title, t.ACCENT))
     badges.append(t.pill(f"+{task.xp} XP", t.XP_GREEN))
     title = ft.Text(
