@@ -3,6 +3,18 @@
 > Reference and context file. Read this first before working on Life Up.
 > Last updated: 2026-12-05 (iPhone version: phone layout + live Apple Health)
 
+## Demo
+
+A 2-minute walkthrough of Life Up running on iPhone: home screen and hero, Focus timer, quests, daily todos, Fitness (workout calendar, weight, Apple Health sync, gym log, physical therapy) and the Hero stat sheet.
+
+<p align="center">
+  <a href="docs/demo/life_up_demo.mp4?raw=true">
+    <img src="docs/demo/life_up_demo_preview.gif" alt="Life Up demo preview (8x speed)" width="260">
+  </a>
+</p>
+
+<p align="center"><b><a href="docs/demo/life_up_demo.mp4?raw=true">▶ Watch the full demo video (2 min, MP4)</a></b></p>
+
 ## What it is
 
 **Life Up** is a personal-growth activity tracker that turns real life into an RPG.
@@ -62,6 +74,7 @@ to make personal growth stick.
 | `src/life_up/assets/hero/` | Hero art, one PNG per stage. Replace them to change the look. |
 | `tools/hero_art.py` | Draws the manhwa-style hero art as SVG. |
 | `docs/hero_art_prompts.md` | Prompts for making AI art for the hero. |
+| `docs/demo/` | Demo video of the app on iPhone and its README preview GIF. |
 | `tests/` | pytest tests for the rules and the game service. |
 
 ## Run it
