@@ -135,3 +135,12 @@ def test_daily_xp_view_and_export(game, tmp_path):
     files = game.export_csv(tmp_path)
     assert (tmp_path / "xp_events.csv").read_text().count("\n") == 2
     assert len(files) == 18
+
+
+def test_todos_tab_hides_quest_steps(game):
+    qid = game.add_quest("Learn SQL")
+    game.add_todo("Finish lessons", "easy", qid)
+    game.add_todo("Fix app UI", "medium")
+    assert [t.title for t in game.todos(standalone=True)] == ["Fix app UI"]
+    assert [t.title for t in game.todos(quest_id=qid)] == ["Finish lessons"]
+    assert len(game.todos()) == 2

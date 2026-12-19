@@ -181,11 +181,17 @@ class Game:
             xp = rewards.daily_xp(self._past_streak())
             return [self._view(t, t.id in done_ids, xp) for t in tasks]
 
-    def todos(self, quest_id: int | None = None, include_done: bool = True) -> list[TaskView]:
+    def todos(
+        self, quest_id: int | None = None, include_done: bool = True, standalone: bool = False
+    ) -> list[TaskView]:
+        """Todos, oldest first. `quest_id` = only that quest's steps; `standalone` = only
+        todos that aren't a quest step (the Todos tab)."""
         with self._sessions() as s:
             query = select(Task).where(Task.kind == "todo", Task.archived_at.is_(None))
             if quest_id is not None:
                 query = query.where(Task.quest_id == quest_id)
+            if standalone:
+                query = query.where(Task.quest_id.is_(None))
             done_ids = self._done_ids(s)
             views = [
                 self._view(t, t.id in done_ids, rewards.todo_xp(t.difficulty))

@@ -130,98 +130,224 @@ def open_routine_editor(app, routine=None) -> None:
 # ---------- live workout ----------
 
 
-class SetRow:
-    def __init__(self, screen, set_no: int, weight: float | None, reps: int):
-        self.screen = screen
-        self.set_no = set_no
-        self.weight = t.text_field(
-            "lb",
-            value=f"{weight:g}" if weight else None,
-            width=84,
-            input_filter=ft.InputFilter(r"^[0-9]*\.?[0-9]*$"),
-            text_align=ft.TextAlign.CENTER,
-        )
-        self.reps = t.text_field(
-            "reps",
-            value=str(reps),
-            width=70,
-            input_filter=ft.NumbersOnlyInputFilter(),
-            text_align=ft.TextAlign.CENTER,
-        )
-        self.check = t.check(False, self._ticked)
-        self.control = ft.Row(
-            [
-                ft.Container(t.label(f"Set {set_no}", 12), width=48),
-                self.weight,
-                ft.Text("×", color=t.TEXT_DIM),
-                self.reps,
-                ft.Container(expand=True),
-                self.check,
-            ],
-            spacing=8,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-        )
+# Column widths of the set table (header and rows line up).
+W_SET, W_PREV, W_NUM, W_CHECK = 34, 72, 64, 40
+DONE_TINT = ft.Colors.with_opacity(0.10, t.XP_GREEN)
 
-    @property
-    def done(self) -> bool:
-        return bool(self.check.value)
+
+def _num_field(value, hint: str, decimals: bool) -> ft.TextField:
+    """A small centred number box, like a cell in a spreadsheet."""
+    return ft.TextField(
+        value=value,
+        hint_text=hint,
+        width=W_NUM,
+        height=36,
+        dense=True,
+        text_size=15,
+        text_align=ft.TextAlign.CENTER,
+        text_style=ft.TextStyle(font_family="BodyBold", color=t.TEXT),
+        hint_style=ft.TextStyle(color=ft.Colors.with_opacity(0.5, t.TEXT_DIM), size=13),
+        content_padding=ft.Padding.symmetric(horizontal=4, vertical=8),
+        border_radius=10,
+        filled=True,
+        fill_color=ft.Colors.with_opacity(0.06, "#FFFFFF"),
+        border_color=ft.Colors.TRANSPARENT,
+        focused_border_color=t.ACCENT,
+        keyboard_type=ft.KeyboardType.NUMBER,
+        input_filter=ft.InputFilter(r"^[0-9]*\.?[0-9]*$") if decimals else ft.NumbersOnlyInputFilter(),
+    )
+
+
+def _cell(content: ft.Control, width: int) -> ft.Container:
+    return ft.Container(content, width=width, alignment=ft.Alignment.CENTER)
+
+
+class SetRow:
+    """One line of the set table: set no · last time · lb · reps (or time) · ✓."""
+
+    def __init__(self, block, set_no: int, weight: float | None, reps: int, prev: tuple[float, int] | None):
+        self.block = block
+        self.set_no = set_no
+        timed = block.unit is not None
+        self.weight = None if timed else _num_field(f"{weight:g}" if weight else None, "lb", True)
+        self.reps = _num_field(str(reps), block.unit or "reps", False)
+        if prev is None:
+            prev_text = "—"
+        elif timed:
+            prev_text = f"{prev[1]} {block.unit}"
+        else:
+            prev_text = f"{prev[0]:g}×{prev[1]}"
+        self.check = ft.Container(
+            ft.Icon(ft.Icons.CHECK_ROUNDED, size=18, color=ft.Colors.TRANSPARENT),
+            width=30,
+            height=30,
+            border_radius=9,
+            alignment=ft.Alignment.CENTER,
+            border=ft.Border.all(1.5, ft.Colors.with_opacity(0.35, t.TEXT_DIM)),
+            animate=ft.Animation(160, ft.AnimationCurve.EASE_OUT),
+            on_click=self._toggle,
+        )
+        self.done = False
+        self.number = ft.Text(str(set_no), size=13, font_family="BodyBold", color=t.TEXT_DIM)
+        cells = [
+            _cell(self.number, W_SET),
+            _cell(ft.Text(prev_text, size=12, color=ft.Colors.with_opacity(0.7, t.TEXT_DIM)), W_PREV),
+            ft.Container(expand=True),
+        ]
+        if self.weight:
+            cells.append(self.weight)
+        cells += [self.reps, _cell(self.check, W_CHECK)]
+        self.control = ft.Container(
+            ft.Row(cells, spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            padding=ft.Padding.symmetric(horizontal=4, vertical=3),
+            border_radius=12,
+            animate=ft.Animation(160, ft.AnimationCurve.EASE_OUT),
+        )
 
     def values(self) -> tuple[float, int] | None:
         try:
-            return float(self.weight.value or 0), int(self.reps.value or 0)
+            weight = float(self.weight.value or 0) if self.weight else 0.0
+            return weight, int(self.reps.value or 0)
         except ValueError:
             return None
 
-    def _ticked(self, e) -> None:
-        if e.control.value:
-            self.screen.start_rest()
+    def _toggle(self, _e=None) -> None:
+        self.done = not self.done
+        self.check.bgcolor = t.XP_GREEN if self.done else None
+        self.check.border = ft.Border.all(
+            1.5, t.XP_GREEN if self.done else ft.Colors.with_opacity(0.35, t.TEXT_DIM)
+        )
+        self.check.content.color = "#0A0912" if self.done else ft.Colors.TRANSPARENT
+        self.control.bgcolor = DONE_TINT if self.done else None
+        self.number.color = t.XP_GREEN if self.done else t.TEXT_DIM
+        self.block.refresh_count()
+        if self.done:
+            self.block.screen.start_rest()
+        else:
+            self.block.screen.page.update()
 
 
 class ExerciseBlock:
     def __init__(self, screen, planned):
         self.screen = screen
         self.planned = planned
+        self.unit = rules.timed_unit(planned.exercise)
         start_weight = planned.suggested or (planned.last_sets[0][0] if planned.last_sets else None)
-        self.rows = [SetRow(screen, i + 1, start_weight, planned.reps) for i in range(planned.sets)]
-        self.rows_col = ft.Column([r.control for r in self.rows], spacing=6)
-        last = rules.format_sets(planned.last_sets) if planned.last_sets else "First time, pick a weight"
+        self.rows: list[SetRow] = []
+        self.rows_col = ft.Column(spacing=4)
+        for i in range(planned.sets):
+            self._append_row(start_weight)
+
+        color = t.PT_GREEN if self.unit else t.LIFT_RED
+        icon = ft.Icons.TIMER_OUTLINED if self.unit else ft.Icons.FITNESS_CENTER_ROUNDED
+        self.count = ft.Text("", size=12, font_family="BodyBold", color=t.TEXT_DIM)
         hint = None
         if (
-            planned.suggested
+            not self.unit
+            and planned.suggested
             and planned.last_sets
             and planned.suggested > max(w for w, _ in planned.last_sets)
         ):
-            hint = t.pill(f"Try {planned.suggested:g} lb (+{rules.WEIGHT_STEP_LB})", t.XP_GREEN)
+            hint = ft.Container(
+                ft.Row(
+                    [
+                        ft.Icon(ft.Icons.TRENDING_UP_ROUNDED, size=13, color=t.XP_GREEN),
+                        ft.Text(
+                            f"{planned.suggested:g} lb", size=11, font_family="BodyBold", color=t.XP_GREEN
+                        ),
+                    ],
+                    spacing=3,
+                    tight=True,
+                ),
+                padding=ft.Padding.symmetric(horizontal=8, vertical=3),
+                border_radius=20,
+                bgcolor=ft.Colors.with_opacity(0.14, t.XP_GREEN),
+                tooltip=f"Hit every rep last time: try +{rules.WEIGHT_STEP_LB} lb",
+            )
+        subtitle = f"{planned.sets} × {planned.reps}{' ' + self.unit if self.unit else ''}"
+        if not planned.last_sets:
+            subtitle += " · first time"
+        header = ft.Row(
+            [
+                t.icon_badge(icon, color, 30),
+                ft.Column(
+                    [
+                        ft.Text(
+                            rules.display_name(planned.exercise),
+                            size=16,
+                            font_family="BodyBold",
+                            color=t.TEXT,
+                            max_lines=1,
+                            overflow=ft.TextOverflow.ELLIPSIS,
+                        ),
+                        t.label(subtitle.upper(), 10),
+                    ],
+                    spacing=1,
+                    expand=True,
+                ),
+                *([hint] if hint else []),
+                self.count,
+            ],
+            spacing=10,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+        columns = [
+            _cell(t.label("SET", 10), W_SET),
+            _cell(t.label("LAST", 10), W_PREV),
+            ft.Container(expand=True),
+        ]
+        if not self.unit:
+            columns.append(_cell(t.label("LB", 10), W_NUM))
+        columns += [
+            _cell(t.label((self.unit or "reps").upper(), 10), W_NUM),
+            _cell(ft.Icon(ft.Icons.CHECK_ROUNDED, size=13, color=t.TEXT_DIM), W_CHECK),
+        ]
+        add_set = ft.Container(
+            ft.Row(
+                [
+                    ft.Icon(ft.Icons.ADD_ROUNDED, size=14, color=t.TEXT_DIM),
+                    ft.Text("Add set", size=12, color=t.TEXT_DIM),
+                ],
+                spacing=4,
+                alignment=ft.MainAxisAlignment.CENTER,
+            ),
+            padding=ft.Padding.symmetric(vertical=7),
+            border_radius=10,
+            bgcolor=ft.Colors.with_opacity(0.03, "#FFFFFF"),
+            on_click=self._add_set,
+        )
+        self.refresh_count(update=False)
         self.control = t.glass(
             ft.Column(
                 [
-                    ft.Row(
-                        [
-                            ft.Column(
-                                [
-                                    t.title(planned.exercise, 20),
-                                    t.dim(f"Target {planned.sets}×{planned.reps} · Last: {last}", 12),
-                                ],
-                                spacing=2,
-                                expand=True,
-                            ),
-                            hint or ft.Container(),
-                        ],
-                        vertical_alignment=ft.CrossAxisAlignment.START,
-                    ),
+                    header,
+                    ft.Container(ft.Row(columns, spacing=8), padding=ft.Padding.only(left=4, right=4, top=6)),
                     self.rows_col,
-                    ft.TextButton("Add set", icon=ft.Icons.ADD_ROUNDED, on_click=self._add_set),
+                    add_set,
                 ],
-                spacing=8,
+                spacing=6,
             ),
+            padding=14,
             radius=18,
         )
 
-    def _add_set(self, _e=None) -> None:
-        prev = self.rows[-1].values() if self.rows else None
-        row = SetRow(self.screen, len(self.rows) + 1, prev[0] if prev else None, self.planned.reps)
+    def _append_row(self, weight) -> None:
+        i = len(self.rows)
+        prev = self.planned.last_sets[i] if i < len(self.planned.last_sets) else None
+        row = SetRow(self, i + 1, weight, self.planned.reps, prev)
         self.rows.append(row)
         self.rows_col.controls.append(row.control)
+
+    def refresh_count(self, update: bool = True) -> None:
+        done = sum(r.done for r in self.rows)
+        self.count.value = f"{done}/{len(self.rows)}"
+        self.count.color = t.XP_GREEN if done and done == len(self.rows) else t.TEXT_DIM
+        self.screen.refresh_progress()
+
+    def _add_set(self, _e=None) -> None:
+        prev = self.rows[-1].values() if self.rows else None
+        self._append_row(prev[0] if prev else None)
+        self.refresh_count()
         self.screen.page.update()
 
     def done_sets(self) -> list[tuple[int, int, float, int]]:
@@ -242,9 +368,15 @@ class LiftScreen:
         self.rest_until: datetime | None = None
         self.open = False
         self.confirm_discard = False
+        self.progress = ft.ProgressBar(
+            value=0, bar_height=5, border_radius=3, color=t.XP_GREEN, bgcolor=t.TRACK
+        )
+        self.progress_text = t.label("", 11)
+        self.blocks: list[ExerciseBlock] = []
         self.blocks = [ExerciseBlock(self, p) for p in app.game.lifting.plan(routine.id)]
+        self.refresh_progress()
 
-        self.clock = ft.Text("00:00", size=15, font_family="BodyBold", color=t.TEXT_DIM)
+        self.clock = ft.Text("00:00", size=13, font_family="BodyBold", color=t.TEXT_DIM)
         self.close_btn = ft.TextButton(
             "Close", on_click=self._close_click, style=ft.ButtonStyle(color=t.TEXT_DIM)
         )
@@ -265,21 +397,45 @@ class LiftScreen:
             border=ft.Border.all(1, ft.Colors.with_opacity(0.4, t.ACCENT_2)),
             visible=False,
         )
-        header = ft.Row(
+        finish = ft.Container(
+            ft.Row(
+                [
+                    ft.Icon(ft.Icons.CHECK_ROUNDED, size=16, color="#FFFFFF"),
+                    ft.Text("Finish", size=14, font_family="BodyBold", color="#FFFFFF"),
+                ],
+                spacing=4,
+                tight=True,
+            ),
+            padding=ft.Padding.symmetric(horizontal=14, vertical=8),
+            border_radius=20,
+            gradient=ft.LinearGradient(colors=[t.ACCENT, t.ACCENT_2]),
+            shadow=ft.BoxShadow(
+                blur_radius=16, spread_radius=-4, color=ft.Colors.with_opacity(0.6, t.ACCENT)
+            ),
+            on_click=self._finish,
+        )
+        header = ft.Column(
             [
-                self.close_btn,
-                ft.Column(
-                    [t.title(routine.name, 22), self.clock],
-                    spacing=0,
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    expand=True,
+                ft.Row(
+                    [
+                        self.close_btn,
+                        ft.Column(
+                            [t.title(routine.name, 20), self.clock],
+                            spacing=0,
+                            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                            expand=True,
+                        ),
+                        finish,
+                    ],
                 ),
-                ft.FilledButton("Finish", icon=ft.Icons.CHECK_ROUNDED, on_click=self._finish),
+                ft.Row([self.progress_text], alignment=ft.MainAxisAlignment.END),
+                self.progress,
             ],
+            spacing=4,
         )
         body = ft.Column(
             [header, *[b.control for b in self.blocks], ft.Container(height=70)],
-            spacing=14,
+            spacing=12,
             scroll=ft.ScrollMode.AUTO,
             expand=True,
         )
@@ -312,6 +468,12 @@ class LiftScreen:
             opacity=0.0,
             animate_opacity=ft.Animation(300),
         )
+
+    def refresh_progress(self) -> None:
+        rows = [r for b in self.blocks for r in b.rows]
+        done = sum(r.done for r in rows)
+        self.progress.value = done / len(rows) if rows else 0
+        self.progress_text.value = f"{done} OF {len(rows)} SETS"
 
     # ---------- timers ----------
 
