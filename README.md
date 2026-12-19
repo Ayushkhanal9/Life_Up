@@ -15,6 +15,8 @@ A 2-minute walkthrough of Life Up running on iPhone: home screen and hero, Focus
 
 <p align="center"><b><a href="docs/demo/life_up_demo.mp4?raw=true">▶ Watch the full demo video (2 min, MP4)</a></b></p>
 
+<p align="center"><sub>🎵 Background music: an original lofi track composed in Python with <code>tools/make_lofi.py</code> (numpy + scipy, no samples).</sub></p>
+
 ## What it is
 
 **Life Up** is a personal-growth activity tracker that turns real life into an RPG.
@@ -73,6 +75,7 @@ to make personal growth stick.
 | `src/life_up/assets/fonts/` | Rajdhani + Barlow fonts (free OFL licence, see the OFL files). |
 | `src/life_up/assets/hero/` | Hero art, one PNG per stage. Replace them to change the look. |
 | `tools/hero_art.py` | Draws the manhwa-style hero art as SVG. |
+| `tools/make_lofi.py` | Composes the demo video's lofi background track from scratch (numpy + scipy). |
 | `docs/hero_art_prompts.md` | Prompts for making AI art for the hero. |
 | `docs/demo/` | Demo video of the app on iPhone and its README preview GIF. |
 | `tests/` | pytest tests for the rules and the game service. |
