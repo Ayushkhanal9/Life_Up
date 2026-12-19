@@ -144,3 +144,25 @@ def test_todos_tab_hides_quest_steps(game):
     assert [t.title for t in game.todos(standalone=True)] == ["Fix app UI"]
     assert [t.title for t in game.todos(quest_id=qid)] == ["Finish lessons"]
     assert len(game.todos()) == 2
+
+
+def test_delete_todo_takes_back_its_xp(game):
+    keep = game.add_todo("Keep me", "easy")
+    oops = game.add_todo("Typo todo", "hard")
+    game.complete_task(keep)
+    game.complete_task(oops)
+    assert game.status().total_xp == 40
+    assert game.delete_task(oops) == 30
+    assert game.status().total_xp == 10
+    assert [t.title for t in game.todos()] == ["Keep me"]
+
+
+def test_delete_daily_keeps_past_days_xp(game, clock):
+    d = game.add_daily("Read")
+    game.complete_task(d)
+    clock.next_day()
+    game.complete_task(d)
+    before = game.status().total_xp
+    taken = game.delete_task(d)
+    assert taken > 0 and game.status().total_xp == before - taken
+    assert game.dailies() == []

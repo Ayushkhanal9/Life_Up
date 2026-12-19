@@ -171,6 +171,17 @@ class Game:
         with self._sessions.begin() as s:
             s.get(Task, task_id).archived_at = self._clock()
 
+    def delete_task(self, task_id: int) -> int:
+        """Delete a task for good (it was a mistake). Takes back the XP it gave
+        (for a daily: only today's; past days are already judged). Returns XP removed.
+        Use archive_task to put away something you're done with and keep its history."""
+        taken = self.undo_task(task_id)
+        with self._sessions.begin() as s:
+            for c in s.scalars(select(Completion).where(Completion.task_id == task_id)):
+                s.delete(c)
+            s.delete(s.get(Task, task_id))
+        return taken
+
     # ---------- listing ----------
 
     def dailies(self) -> list[TaskView]:

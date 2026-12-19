@@ -146,6 +146,7 @@ class LifeUpApp:
         """Rebuild the current screen from the database, then run its animations."""
         builder = next(s[4] for s in SCREENS if s[0] == self.screen)
         self._after_render = []
+        self.ui_state["swipe_close"] = None  # rows are rebuilt, so no row is swiped open
         self.content.content = builder(self)
         self.entering = False
         self.page.update()
@@ -202,6 +203,13 @@ class LifeUpApp:
     def archive(self, task_id: int) -> None:
         self.game.archive_task(task_id)
         self.refresh()
+
+    def delete_task(self, task_id: int) -> None:
+        before = self.game.status()
+        taken = self.game.delete_task(task_id)
+        if taken:
+            self.toast(f"Deleted · -{taken} XP", t.LOSS_RED, ft.Icons.DELETE_ROUNDED)
+        self.after_xp_change(before)
 
     def claim_quest(self, quest_id: int) -> None:
         before = self.game.status()

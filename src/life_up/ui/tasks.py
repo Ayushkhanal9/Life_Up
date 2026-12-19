@@ -180,7 +180,14 @@ def _icon_toggle(icon, tip: str, on: bool, on_click) -> ft.Control:
     )
 
 
+# ---------- a todo / daily row (also used on the Quests tab) ----------
+
+ACTION_W = 74  # width of each swipe action (Archive, Delete)
+ROW_BG = "#1D1A31"  # solid, so the actions don't show through a closed row
+
+
 def task_row(app, task) -> ft.Control:
+    """A todo row. Swipe left (like iPhone Mail) to show Archive and Delete."""
     badges = []
     if task.kind == "todo":
         badges.append(t.pill(task.difficulty.upper(), t.DIFFICULTY_COLORS[task.difficulty]))
@@ -195,24 +202,107 @@ def task_row(app, task) -> ft.Control:
         expand=not app.mobile,
         style=ft.TextStyle(decoration=ft.TextDecoration.LINE_THROUGH) if task.done else None,
     )
-    return t.row_tile(
-        ft.Row(
-            [
-                t.check(task.done, lambda e, tid=task.id: app.toggle_task(tid, e.control.value)),
-                ft.Column(
-                    [title, ft.Row(badges, spacing=6, wrap=True, run_spacing=4)], spacing=4, expand=True
-                )
-                if app.mobile
-                else title,
-                *([] if app.mobile else badges),
-                ft.IconButton(
-                    ft.Icons.ARCHIVE_ROUNDED,
-                    icon_size=18,
-                    icon_color=t.TEXT_DIM,
-                    tooltip="Archive",
-                    on_click=lambda e, tid=task.id: app.archive(tid),
-                ),
-            ]
-        ),
-        done=task.done,
+    row = ft.Row(
+        [
+            t.check(task.done, lambda e, tid=task.id: app.toggle_task(tid, e.control.value)),
+            ft.Column([title, ft.Row(badges, spacing=6, wrap=True, run_spacing=4)], spacing=4, expand=True)
+            if app.mobile
+            else title,
+            *([] if app.mobile else badges),
+        ]
     )
+    return swipe_actions(
+        app,
+        ft.Container(
+            row, padding=ft.Padding.only(left=8, right=12, top=6, bottom=6), opacity=0.6 if task.done else 1
+        ),
+        [
+            ("Archive", ft.Icons.ARCHIVE_ROUNDED, "#6D5BD0", lambda: app.archive(task.id)),
+            ("Delete", ft.Icons.DELETE_ROUNDED, "#DC2626", lambda: app.delete_task(task.id)),
+        ],
+    )
+
+
+def swipe_actions(app, content: ft.Control, actions) -> ft.Control:
+    """Wrap a row so a left swipe slides it over and reveals action buttons.
+
+    `actions` = [(label, icon, color, callback), ...], left to right.
+    Drag past a third of the way (or flick) and it snaps open; tap the row to close.
+    """
+    open_px = ACTION_W * len(actions)
+    state = {"dx": 0.0, "width": 0.0}
+
+    front = ft.Container(
+        content,
+        bgcolor=ROW_BG,
+        border_radius=14,
+        offset=ft.Offset(0, 0),
+        animate_offset=ft.Animation(220, ft.AnimationCurve.EASE_OUT_CUBIC),
+    )
+
+    def place(dx: float) -> None:
+        state["dx"] = max(-open_px - 24, min(0.0, dx))
+        front.offset = ft.Offset(state["dx"] / (state["width"] or 1), 0)
+        buttons.opacity = min(1.0, -state["dx"] / 30)
+        card.update()
+
+    def close() -> None:
+        place(0)
+
+    def on_size(e) -> None:
+        state["width"] = e.width
+
+    def drag(e: ft.DragUpdateEvent) -> None:
+        if state["dx"] == 0:  # opening this row closes the one that was open
+            other = app.ui_state.get("swipe_close")
+            if other and other is not close:
+                other()
+        place(state["dx"] + (e.primary_delta or 0))
+
+    def drag_end(e: ft.DragEndEvent) -> None:
+        fling_left = (e.primary_velocity or 0) < -300
+        if fling_left or state["dx"] < -open_px / 3:
+            place(-open_px)
+            app.ui_state["swipe_close"] = close
+        else:
+            close()
+
+    def tap(_e) -> None:
+        if state["dx"] != 0:
+            close()
+
+    def action_button(label, icon, color, callback) -> ft.Control:
+        return ft.Container(
+            ft.Column(
+                [ft.Icon(icon, color="#FFFFFF", size=20), ft.Text(label, size=11, color="#FFFFFF")],
+                spacing=2,
+                tight=True,
+                alignment=ft.MainAxisAlignment.CENTER,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            width=ACTION_W,
+            bgcolor=color,
+            alignment=ft.Alignment.CENTER,
+            on_click=lambda e: callback(),
+        )
+
+    buttons = ft.Container(
+        ft.Row([action_button(*a) for a in actions], spacing=0),
+        right=0,
+        top=0,
+        bottom=0,
+        opacity=0.0,
+    )
+    card = ft.Container(
+        ft.GestureDetector(
+            ft.Stack([buttons, front]),
+            on_horizontal_drag_update=drag,
+            on_horizontal_drag_end=drag_end,
+            on_tap=tap,
+            drag_interval=16,
+        ),
+        on_size_change=on_size,
+        border_radius=14,
+        clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+    )
+    return card
