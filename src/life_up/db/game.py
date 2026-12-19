@@ -19,6 +19,7 @@ from life_up.core import stats as stat_rules
 from life_up.db.fitness import FitnessService
 from life_up.db.lifting import LiftingService
 from life_up.db.models import (
+    AppFlag,
     Character,
     Completion,
     DayRecord,
@@ -388,6 +389,18 @@ class Game:
         """Gave up early: kept for history, no XP, no penalty."""
         with self._sessions.begin() as s:
             s.add(FocusSession(start=start, minutes=minutes, label=label.strip(), completed=False))
+
+    # ---------- small settings (v1.9) ----------
+
+    def setting(self, key: str, default: str = "") -> str:
+        """A saved app setting, e.g. "focus_sound" -> "on" / "off" (kept in app_flags)."""
+        with self._sessions() as s:
+            flag = s.get(AppFlag, key)
+            return flag.value if flag else default
+
+    def set_setting(self, key: str, value: str) -> None:
+        with self._sessions.begin() as s:
+            s.merge(AppFlag(key=key, value=value))
 
     def _charge(self, s: Session, day: date, penalty: int, note: str) -> int:
         if penalty <= 0:

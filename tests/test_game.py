@@ -166,3 +166,10 @@ def test_delete_daily_keeps_past_days_xp(game, clock):
     taken = game.delete_task(d)
     assert taken > 0 and game.status().total_xp == before - taken
     assert game.dailies() == []
+
+
+def test_settings_default_and_save(game):
+    assert game.setting("focus_sound", "on") == "on"
+    game.set_setting("focus_sound", "off")
+    game.set_setting("focus_sound", "off")  # saving twice just overwrites
+    assert game.setting("focus_sound", "on") == "off"
