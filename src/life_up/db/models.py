@@ -244,6 +244,41 @@ class SetLog(Base):
     created_at: Mapped[datetime] = mapped_column(default=now)
 
 
+class Skill(Base):
+    """Something you're learning, e.g. "Python" (v2.0). Hidden, not deleted, to keep its hours."""
+
+    __tablename__ = "skills"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), unique=True)
+    icon: Mapped[str] = mapped_column(String(40), default="SCHOOL_ROUNDED")
+    topics: Mapped[str] = mapped_column(default="")
+    position: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(default=now)
+    archived_at: Mapped[datetime | None]
+
+
+class SkillEvent(Base):
+    """Focus minutes that went into a skill. One session counts toward one skill, once."""
+
+    __tablename__ = "skill_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    skill_id: Mapped[int] = mapped_column(ForeignKey("skills.id"))
+    focus_id: Mapped[int] = mapped_column(ForeignKey("focus_sessions.id"), unique=True)
+    minutes: Mapped[float]
+    day: Mapped[date]
+
+
+class SkillQuest(Base):
+    """Marks a quest as the proof project of a skill. Finishing it earns the skill's star."""
+
+    __tablename__ = "skill_quests"
+
+    quest_id: Mapped[int] = mapped_column(ForeignKey("quests.id"), primary_key=True)
+    skill_id: Mapped[int] = mapped_column(ForeignKey("skills.id"))
+
+
 class AppFlag(Base):
     """Small one-off markers, e.g. "the training plan was loaded" (v1.7)."""
 

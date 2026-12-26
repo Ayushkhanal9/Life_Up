@@ -134,6 +134,7 @@ class LifeUpApp:
     def go(self, screen: str) -> None:
         if screen != self.screen:
             self.ui_state["fit_page"] = None  # tabs always open on their overview
+            self.ui_state["hero_page"] = None
         self.screen = screen
         index = [s[0] for s in SCREENS].index(screen)
         self.rail.selected_index = index
@@ -213,9 +214,12 @@ class LifeUpApp:
 
     def claim_quest(self, quest_id: int) -> None:
         before = self.game.status()
+        skill = self.game.skills.for_quest(quest_id)  # set if this quest proves a skill
         xp = self.game.complete_quest(quest_id)
         self.toast(f"Quest complete!  +{xp} XP", t.GOLD, ft.Icons.EMOJI_EVENTS_ROUNDED)
         self.after_xp_change(before)
+        if skill:
+            self.check_skill_up(skill, before)
 
     def abandon_quest(self, quest_id: int) -> None:
         self.game.abandon_quest(quest_id)
@@ -234,6 +238,30 @@ class LifeUpApp:
                     f"{STAT_NAMES[stat]} mastery: {m.title}!", t.GOLD, ft.Icons.WORKSPACE_PREMIUM_ROUNDED
                 )
         self._mastery = {stat: m.tier for stat, m in now.items()}
+
+    def check_skill_up(self, old, before: PlayerStatus) -> None:
+        """Celebrate if a skill's title or star changed. `old` is the skill before the change."""
+        new = self.game.skills.get(old.id)
+        if new is None:
+            return
+        got_star = new.starred and not old.starred
+        if new.level.tier > old.level.tier:
+            lines = [f"{new.name}: {new.level.name}"]
+            if got_star:
+                lines.append("Proven by a finished project")
+            headline, color = "SKILL UP!", t.SKILL_COLORS[new.level.title]
+        elif got_star:
+            headline, lines, color = "SKILL PROVEN!", [f"{new.name} earned its star"], t.GOLD
+        else:
+            return
+        # A hero level-up burst may be playing already (about 4 s): let it finish first.
+        wait = 4.2 if self.game.status().level.level != before.level.level else 0
+
+        async def show():
+            await asyncio.sleep(wait)
+            await burst(self.page, headline, lines, color)
+
+        self.page.run_task(show)
 
     def after_xp_change(self, before: PlayerStatus) -> None:
         self.check_mastery()
@@ -468,6 +496,7 @@ def main(page: ft.Page) -> None:
     page.window.min_width, page.window.min_height = 1000, 700
 
     game = Game(make_engine(save_file(page)))
+    game.skills.ensure_plan()  # the study plan's skills, once per save (v2.0)
     game.lifting.ensure_plan()  # Push/Pull A/B routines, once per save (v1.7)
     app = LifeUpApp(page, game)
 

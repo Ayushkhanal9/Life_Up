@@ -285,6 +285,18 @@ all = [
 ]
 
 [[package]]
+name = "flet-audio"
+version = "1.1.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "flet" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/40/22/481cd5d5b762f966dfc7759ce8bca2809bb52900173f0954718bb588da07/flet_audio-1.1.4.tar.gz", hash = "sha256:b639a46b39a42a29005fcc71e8580f843b66801c8b9bafc268833ef490ec2f83", size = 19190, upload-time = "2026-11-26T20:43:00.873Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/74/1e/492b2c3778e0917e97f3b77907c2544762ebade93c53bc0cbf4743f01b76/flet_audio-1.1.4-py3-none-any.whl", hash = "sha256:b0a1495cb21a6cd27bf0e1da1f26c6157a12c11889cfda4cda5aafd17782b6cd", size = 20259, upload-time = "2026-11-26T20:43:00.001Z" },
+]
+
+[[package]]
 name = "flet-cli"
 version = "1.1.4"
 source = { registry = "https://pypi.org/simple" }
@@ -505,6 +517,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "flet" },
+    { name = "flet-audio" },
     { name = "sqlalchemy" },
 ]
 
@@ -518,6 +531,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "flet", specifier = ">=1.1,<2" },
+    { name = "flet-audio", specifier = ">=1.1,<2" },
     { name = "sqlalchemy", specifier = ">=2.0" },
 ]
 
