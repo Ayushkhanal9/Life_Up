@@ -4,6 +4,9 @@
 focus session gives +10 XP and +INT (see `Game.complete_focus`). Time is
 worked out from the start clock, so leaving the app doesn't break it.
 
+v2.0: a scroll wheel picks the skill you're learning; the finished minutes go to
+that skill (rules in core/skills.py). It locks to your pick while the timer runs.
+
 v1.9 adds:
   - a glowing sun that slowly wanders around the screen (the "sun lamp"),
   - a sunflower in a pot that grows one stage per finished session and blooms
@@ -26,6 +29,7 @@ import flet as ft
 
 from life_up.core.garden import SET_SIZE, garden
 from life_up.ui import theme as t
+from life_up.ui.skills import hours_text
 
 try:  # music needs the flet-audio extension; the timer still works without it
     import flet_audio as fa
@@ -41,7 +45,8 @@ LAMP_BLOBS = ["#FDE68A", "#FFB347", "#FB923C", "#FEF3C7", "#F97316"]
 INK = "#3B1706"  # dark warm brown for text on the bright lamp
 INK_SOFT = ft.Colors.with_opacity(0.65, INK)
 SUN_SIZE = 380
-PLANT_H = 200  # the pot art is 400 x 590, mostly sky above small plants
+WHEEL_ROW = 34  # height of one skill on the wheel
+WHEEL_H = 124
 
 
 class FocusSound:
@@ -119,7 +124,8 @@ class FocusScreen:
         self.finished = app.game.stats.focus_count()  # all-time finished sessions
         self.session = garden(self.finished).session  # the set of 4 carries over between days
         self.sound = FocusSound(self.page, app.game.setting("focus_sound", "on") == "on")
-        ring = 230 if (self.page.height or 900) < 900 else 260
+        height = self.page.height or 900  # smaller screens get a smaller ring and plant
+        ring, self.plant_h = (180, 120) if height < 780 else (210, 150) if height < 900 else (260, 200)
 
         self.blobs = [self._blob(c) for c in LAMP_BLOBS]
         self.sun = ft.Container(
@@ -142,7 +148,7 @@ class FocusScreen:
             animate_position=ft.Animation(11000, ft.AnimationCurve.EASE_IN_OUT),
             animate_scale=ft.Animation(2500, ft.AnimationCurve.EASE_IN_OUT),
         )
-        self.plant_img = ft.Image(src=self._plant_src(), height=PLANT_H, fit=ft.BoxFit.CONTAIN)
+        self.plant_img = ft.Image(src=self._plant_src(), height=self.plant_h, fit=ft.BoxFit.CONTAIN)
         self.plant = ft.Container(
             ft.AnimatedSwitcher(
                 self.plant_img,
@@ -150,7 +156,7 @@ class FocusScreen:
                 duration=700,
                 switch_in_curve=ft.AnimationCurve.EASE_OUT_BACK,
             ),
-            height=PLANT_H,
+            height=self.plant_h,
             rotate=ft.Rotate(0, alignment=ft.Alignment.BOTTOM_CENTER),
             scale=1.0,
             animate_rotation=ft.Animation(3000, ft.AnimationCurve.EASE_IN_OUT),
@@ -171,17 +177,10 @@ class FocusScreen:
         )
         self.time_text = ft.Text(f"{FOCUS_MIN:02d}:00", size=64, font_family="Display", color=INK)
         self.phase_text = ft.Text("READY", size=13, font_family="BodyBold", color=INK_SOFT)
-        self.label = ft.TextField(
-            hint_text="What are you working on?",
-            text_align=ft.TextAlign.CENTER,
-            border_color=ft.Colors.with_opacity(0.35, INK),
-            focused_border_color=INK,
-            color=INK,
-            hint_style=ft.TextStyle(color=INK_SOFT),
-            cursor_color=INK,
-            border_radius=16,
-            width=320,
-        )
+        self.picked = app.game.skills.last_used()  # skill id, or None for "Just focus"
+        self.picker_box = ft.Container(width=320)  # the wheel, or the locked pick while running
+        self._load_skills(first_time=True)
+        self._show_wheel()
         self.main_btn = ft.FilledButton(
             "Start focus",
             icon=ft.Icons.PLAY_ARROW_ROUNDED,
@@ -194,7 +193,7 @@ class FocusScreen:
             ),
         )
         self.side_btn = ft.TextButton("Give up", on_click=self._give_up, style=ft.ButtonStyle(color=INK))
-        self.reward = ft.Text("Finish a session: +10 XP, +INT", size=13, color=INK_SOFT)
+        self.reward = ft.Text("", size=13, color=INK_SOFT)
 
         garden_row = ft.Row(
             [
@@ -245,7 +244,7 @@ class FocusScreen:
                     height=ring,
                 ),
                 ft.Container(height=4),
-                self.label,
+                self.picker_box,
                 garden_row,
                 self.main_btn,
                 self.side_btn,
@@ -276,6 +275,132 @@ class FocusScreen:
             animate_opacity=ft.Animation(400),
         )
         self._render()
+
+    # ---------- the skill wheel (v2.0) ----------
+
+    def _load_skills(self, first_time: bool = False) -> None:
+        self.skills = self.app.game.skills.all()
+        ids = [k.id for k in self.skills]
+        if self.picked not in ids and (first_time or self.picked is not None):
+            self.picked = ids[0] if ids else None  # never studied, or that skill was hidden
+
+    def _skill(self):
+        return next((k for k in self.skills if k.id == self.picked), None)
+
+    def _show_wheel(self) -> None:
+        """An iPhone-style wheel: your skills, then "Just focus"."""
+        choices = [(k.id, k.name) for k in self.skills] + [(None, "Just focus")]
+        index = next(i for i, (skill_id, _) in enumerate(choices) if skill_id == self.picked)
+        self.skill_info = ft.Text("", size=13, font_family="BodyMedium", color=INK_SOFT)
+
+        def on_change(e):
+            self.picked = choices[int(e.data)][0]
+            self._render()
+            self.page.update()
+
+        self.wheel = ft.CupertinoPicker(
+            [
+                ft.Container(
+                    ft.Text(name, size=20, font_family="BodyBold", color=INK), alignment=ft.Alignment.CENTER
+                )
+                for _, name in choices
+            ],
+            selected_index=index,
+            item_extent=WHEEL_ROW,
+            height=WHEEL_H,
+            width=300,
+            squeeze=1.2,
+            selection_overlay=ft.Container(
+                border_radius=12,
+                bgcolor=ft.Colors.with_opacity(0.14, "#FFFFFF"),
+                border=ft.Border.all(1, ft.Colors.with_opacity(0.2, INK)),
+            ),
+            on_change=on_change,
+        )
+        self.picker_box.content = ft.Column(
+            [
+                ft.Row(
+                    [
+                        ft.Text("What are you learning?", size=15, font_family="BodyBold", color=INK),
+                        ft.IconButton(
+                            ft.Icons.ADD_ROUNDED,
+                            icon_color=INK,
+                            icon_size=18,
+                            width=30,
+                            height=30,
+                            padding=0,
+                            tooltip="Add a skill",
+                            on_click=self._show_add,
+                        ),
+                    ],
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    spacing=2,
+                ),
+                self.wheel,
+                self.skill_info,
+            ],
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            spacing=2,
+            tight=True,
+        )
+
+    def _show_add(self, _e=None) -> None:
+        """Swap the wheel for a text box to name a new skill."""
+
+        def back(_e=None):
+            self._load_skills()
+            self._show_wheel()
+            self._render()
+            self.page.update()
+
+        def save(_e=None):
+            if field.value and field.value.strip():
+                self.picked = self.app.game.skills.add(field.value)
+            back()
+
+        field = ft.TextField(
+            hint_text="New skill, e.g. Power BI",
+            autofocus=True,
+            max_length=60,
+            counter="",
+            text_align=ft.TextAlign.CENTER,
+            border_color=ft.Colors.with_opacity(0.35, INK),
+            focused_border_color=INK,
+            color=INK,
+            hint_style=ft.TextStyle(color=INK_SOFT),
+            cursor_color=INK,
+            border_radius=16,
+            on_submit=save,
+        )
+        style = ft.ButtonStyle(color=INK)
+        self.picker_box.content = ft.Column(
+            [
+                field,
+                ft.Row(
+                    [
+                        ft.TextButton("Cancel", on_click=back, style=style),
+                        ft.TextButton("Add skill", on_click=save, style=style),
+                    ],
+                    alignment=ft.MainAxisAlignment.CENTER,
+                ),
+            ],
+            tight=True,
+        )
+        self.page.update()
+
+    def _show_locked(self) -> None:
+        """While the timer runs, the wheel becomes one quiet line."""
+        k = self._skill()
+        words = [ft.Text(k.name if k else "Just focus", size=18, font_family="BodyBold", color=INK)]
+        if k:
+            words.append(ft.Text(k.level.name, size=13, font_family="BodyMedium", color=INK_SOFT))
+        self.picker_box.content = ft.Container(
+            ft.Row(words, alignment=ft.MainAxisAlignment.CENTER, spacing=10),
+            border=ft.Border.all(1.5, ft.Colors.with_opacity(0.5, INK)),
+            border_radius=16,
+            bgcolor=ft.Colors.with_opacity(0.18, "#FFFFFF"),
+            padding=12,
+        )
 
     # ---------- the warm light ----------
 
@@ -350,6 +475,7 @@ class FocusScreen:
     def _start_phase(self, phase: str, minutes: int) -> None:
         self.phase, self.phase_minutes = phase, minutes
         self.phase_start, self.paused_at, self.paused_seconds = datetime.now(), None, 0.0
+        self._show_locked()
         if phase == "focus":
             self.focus_started = self.phase_start
             self.page.run_task(self.sound.start)
@@ -366,7 +492,7 @@ class FocusScreen:
     def _update_plant(self) -> None:
         src = self._plant_src()
         if self.plant_img.src != src:  # a new Image makes AnimatedSwitcher play the grow animation
-            self.plant_img = ft.Image(src=src, height=PLANT_H, fit=ft.BoxFit.CONTAIN)
+            self.plant_img = ft.Image(src=src, height=self.plant_h, fit=ft.BoxFit.CONTAIN)
             self.plant.content.content = self.plant_img
 
     def dots_row(self) -> ft.Row:
@@ -376,19 +502,22 @@ class FocusScreen:
     def _phase_over(self) -> None:
         if self.phase == "focus":
             before = self.app.game.status()
-            xp = self.app.game.complete_focus(self.focus_started, FOCUS_MIN, self.label.value or "")
+            skill = self._skill()
+            xp = self.app.game.complete_focus(self.focus_started, FOCUS_MIN, skill_id=self.picked)
+            gains = f"+{xp} XP, +INT" + (f", +{FOCUS_MIN} min {skill.name}" if skill else "")
+            self._load_skills()
             self.done_today += 1
             self.finished += 1
             self.page.run_task(self.sound.stop)
             self.page.run_task(self.sound.ding)
             long_break = self.session % SET_SIZE == 0
             if long_break:
-                self.app.toast(
-                    f"Your sunflower bloomed! +{xp} XP, +INT", t.GOLD, ft.Icons.LOCAL_FLORIST_ROUNDED
-                )
+                self.app.toast(f"Bloomed! {gains}", t.GOLD, ft.Icons.LOCAL_FLORIST_ROUNDED)
             else:
-                self.app.toast(f"Focus done! +{xp} XP, +INT", t.GOLD, ft.Icons.PSYCHOLOGY_ROUNDED)
+                self.app.toast(f"Focus done! {gains}", t.GOLD, ft.Icons.PSYCHOLOGY_ROUNDED)
             self.app.after_xp_change(before)
+            if skill:
+                self.app.check_skill_up(skill, before)
             self._start_phase("break", LONG_BREAK_MIN if long_break else SHORT_BREAK_MIN)
         else:  # break over: wait for the next session
             self._skip_break()
@@ -413,8 +542,11 @@ class FocusScreen:
         if self.phase == "focus":
             minutes = self._elapsed() / 60
             if minutes >= 1:
-                self.app.game.abandon_focus(self.focus_started, round(minutes, 1), self.label.value or "")
+                self.app.game.abandon_focus(
+                    self.focus_started, round(minutes, 1), self._skill().name if self._skill() else ""
+                )
             self.phase, self.phase_start = "ready", None
+            self._show_wheel()
             self.page.run_task(self.sound.stop)
             self._update_plant()
         elif self.phase == "break":  # "Skip break"
@@ -441,6 +573,7 @@ class FocusScreen:
     def _skip_break(self) -> None:
         self.session = garden(self.finished).session
         self.phase, self.phase_start, self.phase_minutes = "ready", None, FOCUS_MIN
+        self._show_wheel()
 
     # ---------- drawing ----------
 
@@ -465,7 +598,11 @@ class FocusScreen:
             self.main_btn.content = "Resume" if paused else "Pause"
             self.main_btn.icon = ft.Icons.PLAY_ARROW_ROUNDED if paused else ft.Icons.PAUSE_ROUNDED
             self.side_btn.content, self.side_btn.visible = "Skip break", True
-        self.label.read_only = self.phase == "focus"
+        k = self._skill()
+        self.skill_info.value = (
+            f"{k.level.name} · {hours_text(k.minutes)}" if k else "No skill, still +XP and +INT"
+        )
+        self.reward.value = f"Finish: +10 XP, +INT{f', +{FOCUS_MIN} min {k.name}' if k else ''}"
         g = self._garden()
         done_in_set = SET_SIZE if g.stage == SET_SIZE else g.stage
         self.dots.controls = [
@@ -490,7 +627,7 @@ class FocusScreen:
         self.sound_btn.icon = ft.Icons.MUSIC_NOTE_ROUNDED if self.sound.on else ft.Icons.MUSIC_OFF_ROUNDED
         self.sound_btn.tooltip = "Music on (tap to mute)" if self.sound.on else "Music off (tap to play)"
         self._update_plant()
-        if self.done_today:
+        if self.done_today and self.phase != "ready":
             self.reward.value = (
                 f"{self.done_today} session{'s' if self.done_today > 1 else ''} done this sitting"
             )

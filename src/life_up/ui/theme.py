@@ -36,6 +36,15 @@ LIFT_RED = "#EF4444"
 PT_GREEN = "#34D399"
 KIND_COLORS = {"cardio": CARDIO_BLUE, "lifting": LIFT_RED, "other": "#A78BFA"}
 STAT_COLORS = {"STR": LIFT_RED, "END": CARDIO_BLUE, "INT": "#A78BFA", "DIS": "#FACC15"}
+SKILL_COLORS = {  # one colour per skill title (v2.0)
+    "Novice": "#9CA3AF",
+    "Beginner": "#4ADE80",
+    "Intermediate": "#38BDF8",
+    "Advanced": "#A78BFA",
+    "Expert": "#F472B6",
+    "Master": "#FACC15",
+    "Grandmaster": "#FB923C",
+}
 STAT_ICONS = {
     "STR": ft.Icons.FITNESS_CENTER_ROUNDED,
     "END": ft.Icons.DIRECTIONS_RUN_ROUNDED,

@@ -7,9 +7,13 @@ import flet as ft
 
 from life_up.core import stats as stat_rules
 from life_up.ui import theme as t
+from life_up.ui.skills import build_skills, skills_link
 
 
 def build_stats(app) -> ft.Control:
+    if app.ui_state.get("hero_page") == "skills":
+        return build_skills(app)
+    skills = skills_link(app)
     sheet = _stat_sheet(app)
     st = app.game.status()
     counts = app.game.counts()
@@ -105,9 +109,9 @@ def build_stats(app) -> ft.Control:
         on_click=export,
         visible=not app.mobile,  # CSV export is for the laptop (Tableau / Power BI)
     )
-    app.reveal(sheet, tiles, chart, log)
+    app.reveal(skills, sheet, tiles, chart, log)
     return ft.Column(
-        [sheet, tiles, chart, log, export_btn], spacing=18, expand=True, scroll=ft.ScrollMode.AUTO
+        [skills, sheet, tiles, chart, log, export_btn], spacing=18, expand=True, scroll=ft.ScrollMode.AUTO
     )
 
 

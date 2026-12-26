@@ -25,11 +25,14 @@ from life_up.db.models import (
     DayRecord,
     FocusSession,
     Quest,
+    Skill,
+    SkillEvent,
     Task,
     WeekRecord,
     Workout,
     XpEvent,
 )
+from life_up.db.skills import SkillsService
 from life_up.db.stats import StatsService
 
 FOCUS_XP = 10  # per finished Focus session (v1.3)
@@ -93,6 +96,7 @@ class Game:
         self.fitness.after_change = self.stats.sync  # new workouts move STR / END
         self.lifting = LiftingService(self._sessions, clock, self.fitness)  # gym log (v1.4)
         self.lifting.ensure_starter_exercises()
+        self.skills = SkillsService(self._sessions, clock)  # what Focus time goes into (v2.0)
 
     def _today(self) -> date:
         return self._clock().date()
@@ -374,12 +378,18 @@ class Game:
 
     # ---------- Focus timer (v1.3) ----------
 
-    def complete_focus(self, start: datetime, minutes: float, label: str = "") -> int:
-        """A finished Focus session: +10 XP and +INT. Returns the XP given."""
+    def complete_focus(
+        self, start: datetime, minutes: float, label: str = "", skill_id: int | None = None
+    ) -> int:
+        """A finished Focus session: +10 XP, +INT and its minutes to a skill. Returns the XP given."""
         with self._sessions.begin() as s:
+            if skill_id is not None and not label.strip():
+                label = s.get(Skill, skill_id).name
             f = FocusSession(start=start, minutes=minutes, label=label.strip(), completed=True)
             s.add(f)
             s.flush()
+            if skill_id is not None:
+                s.add(SkillEvent(skill_id=skill_id, focus_id=f.id, minutes=minutes, day=start.date()))
             note = f"Focus: {f.label}" if f.label else "Focus session"
             s.add(XpEvent(source="focus", source_id=f.id, amount=FOCUS_XP, note=note, for_date=start.date()))
         self.stats.sync()
@@ -476,8 +486,12 @@ class Game:
                 "routines",
                 "routine_items",
                 "set_logs",
+                "skills",
+                "skill_events",
+                "skill_quests",
                 "v_daily_xp",
                 "v_quest_progress",
+                "v_skill_weeks",
             ]:
                 result = s.execute(text(f"SELECT * FROM {name}"))
                 path = folder / f"{name}.csv"

@@ -26,6 +26,16 @@ VIEWS = {
         LEFT JOIN completions c ON c.task_id = t.id
         GROUP BY q.id
     """,
+    # Hours per skill per week (weeks start on Monday).
+    "v_skill_weeks": """
+        SELECT date(e.day, 'weekday 0', '-6 days') AS week_start,
+               k.name AS skill,
+               COUNT(*) AS sessions,
+               ROUND(SUM(e.minutes) / 60.0, 2) AS hours
+        FROM skill_events e
+        JOIN skills k ON k.id = e.skill_id
+        GROUP BY week_start, k.id
+    """,
 }
 
 

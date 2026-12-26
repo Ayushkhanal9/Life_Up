@@ -3,7 +3,7 @@
 > Living document. Updated at the end of any session where the design changes,
 > after Ayush has been told what changed. See the Changelog at the bottom.
 >
-> Status: **v1.8**. Playable on the Mac and on a real iPhone. v1.3 added character stats, mastery, the Focus timer and the Hero tab; v1.4 added a real gym log; v1.5 restyles the Home hero card as a game HUD; v1.6 lines hero evolutions up with rank-ups and splits Fitness into Workouts/PT pages; v1.7 adds Ayush's training plan; v1.8 tidies the Todos tab and live workout (progressive disclosure). Hero art style: Korean manhwa.
+> Status: **v2.0**. Playable on the Mac and on a real iPhone. v1.3 added character stats, mastery, the Focus timer and the Hero tab; v1.4 added a real gym log; v1.5 restyles the Home hero card as a game HUD; v1.6 lines hero evolutions up with rank-ups and splits Fitness into Workouts/PT pages; v1.7 adds Ayush's training plan; v1.8 tidies the Todos tab and live workout (progressive disclosure); v1.9 adds the sunflower, sun lamp and music to Focus; v2.0 adds skill levels fed by Focus time. Hero art style: Korean manhwa.
 > Items marked **(guess)** are Claude's proposals, not agreed yet.
 
 ---
@@ -28,7 +28,7 @@
 | **Quests** | Slim folded quest cards (name, difficulty, steps, reward, thin progress bar). Tap to open its steps and a ghost "Add a step" row; Abandon / Finish early hide in a ⋯ menu. Ready quests show CLAIM even when folded. New quest = ghost row (name + E/M/H). Completed quests fold into one line (v1.8). |
 | **Todos** | Standalone one-off todos and daily todos. Quest steps show only on the Quests tab (v1.8). Adding is tucked away: a faint "ghost" row at the bottom of each list turns into a slim input with E / M / H difficulty dots when tapped. "Show done" is an eye icon. **Swipe a row left** (like iPhone Mail) for **Archive** (put away, keeps XP and history) and **Delete** (a mistake: removed and its XP taken back; for a daily only today's XP). |
 | **Fitness** (v1.0, was "Health") | Week summary tiles, **Routines** and **Progress** cards (v1.4, section 7.1), a month calendar (cardio days blue, lifting days red, both = split tile, PT = green dot), the selected day's workouts with a quick-add form, a PT log with one-tap favourites, 14-day calories chart (active inside total), weight line chart, and the Apple Health sync card. See section 7. |
-| **Hero** (v1.3, was "Stats") | Stat sheet (STR, END, INT, DIS) with each stat's mastery title and progress to the next tier, milestone badges, then the old totals, XP chart and XP log. See section 4.6. |
+| **Hero** (v1.3, was "Stats") | Stat sheet (STR, END, INT, DIS) with each stat's mastery title and progress to the next tier, milestone badges, then the old totals, XP chart and XP log. See section 4.6. A card at the top opens the **Skills** page (v2.0, section 4.8). |
 | **Focus** (v1.3) | Full-screen Pomodoro timer, opened from the ⚡ Focus button on Home. See section 4.7. |
 | **Settings** | Health sync setup, XP tuning, theme, data export/backup. |
 
@@ -193,17 +193,38 @@ Keeping stats near a real human (numbers tunable):
 
 **Weekly workout rule (decided):** fewer than **3 workouts** in a week (Mon to Sun, any kind) costs **−20 XP per missing workout**, checked on the next app open after the week ends. Only full weeks after the hero was created count. Stored as a `week_records` row so it's charged once.
 
-**Later (guess):** a **Skills** list (Python, SQL, Guitar…) with hours from Focus sessions linked to a skill or quest; the highest mastery title shown under the hero's name; tiers tinting the hero's aura.
+**Later (guess):** the highest mastery title shown under the hero's name; tiers tinting the hero's aura.
 
 ### 4.7 Focus timer (v1.3)
 
 - A glowing **⚡ Focus** button on Home opens the timer **full screen** (tabs hidden, like a boss fight).
 - **Sun-lamp look:** a warm background that keeps shifting: big soft blobs of amber, orange and yellow drift and breathe slowly, so some areas are more orange, others more yellow, never one flat colour.
-- Big ring that drains, time in the middle, an optional label ("Learn pandas"), dots for the 4 sessions of a set.
+- Big ring that drains, time in the middle, a scroll wheel to pick the skill (v2.0, section 4.8), dots for the 4 sessions of a set.
 - **25 min focus → 5 min break**, a **15 min break** after every 4th session (tunable later in Settings).
 - A finished focus session: **+10 XP** (source `focus`), **+INT** (section 4.6), the +XP pop. **Give up** ends it with nothing gained and no penalty. Breaks give nothing.
 - The time is worked out from the start clock, so leaving the app (or the phone locking) doesn't break it.
 - Saved in `focus_sessions` (start, minutes, label, completed).
+- **Sunflower (v1.9):** every finished session grows the plant one stage (seed, sprout, little plant, bud, full bloom on the 4th). A half-grown plant waits for you between days; giving up grows nothing.
+- **Sun lamp and music (v1.9):** a glowing sun wanders slowly around the screen, and soft original music plays while you focus. The note button mutes it.
+
+### 4.8 Skill levels (v2.0)
+
+Focus time goes into a skill, and the skill's title levels up by itself.
+
+- **Picking (decided 2026-12-26):** an iPhone-style scroll wheel under "What are you learning?" on the Focus screen. It starts on the last skill used and locks while the timer runs. **+** adds a skill; "Just focus" counts toward no skill.
+- **Each finished session:** +25 min to one skill, plus the usual +10 XP and INT **(decided: INT works as before)**. No extra XP for skill level-ups.
+- **INT vs skills:** INT is how sharp you are now and slips when idle. A skill is lifetime hours in one subject and **never drops**, so a missed week costs nothing here.
+
+| Title | Novice | Beginner | Intermediate | Advanced | Expert | Master | Grandmaster |
+|---|---|---|---|---|---|---|---|
+| Hours | 0 | 5 | 25 | 50 | 150 | 500 | 1,000 |
+
+Beginner to Master split into I, II and III. The hours follow the study plan's suggestion (about 8 timer hours a week).
+
+- **Proof star (decided 2026-12-26):** Advanced and above also need the skill's proof project. It becomes a normal quest when you tap **Start quest** on the Skills page; ticking every step and claiming it earns the star. "Finish early" gives the quest's XP but no star. One star covers all higher titles. Switch: `PROOF_FROM` in `core/skills.py` (`None` = hours alone).
+- **Study plan skills**, loaded once per save from `core/study_plan.py`: Shell & Git, Python, SQL, CS Basics, APIs, Cloud, AI Apps, Customer Work, Interviewing. All start at 0 hours. The proof projects are versions of one project, "ticket desk".
+- **Skills page:** cards for skills you've started, slim rows under "Up next" for the rest. Tap one for its topics, proof project and Hide.
+- **Not doing:** a full skill tree with locks and perks. A visual-only path may come later.
 
 ---
 
@@ -239,13 +260,16 @@ Workout     id, activity, kind(cardio|lifting|other), start, minutes, active_kca
 PtLog       id, day, name, sets, reps, notes
 DailyEnergy day (PK), active_kcal, basal_kcal, source        (total = active + basal)
 BodyWeight  day (PK), lb, source
+Skill       id, name (unique), icon, topics, position, created_at, archived_at?      (v2.0)
+SkillEvent  id, skill_id, focus_id (unique), minutes, day                             (v2.0, one row per session)
+SkillQuest  quest_id (PK), skill_id                                                   (v2.0, a skill's proof project)
 ```
 
 - **v1.0:** `HealthSample` was replaced by the four fitness tables above. One row per real thing is easier to query (and to chart in Tableau) than one generic sample table. `kind` is guessed from the activity name (run/walk/cycle → cardio, strength/lift → lifting), and the user can pick it for manual workouts.
 
 - **DayRecord** (new in v0.7) is how the penalty job stays idempotent: a day that has a record was already judged and is never charged again. It also stores the streak history.
 - **Undo** of a task adds a negative `XpEvent` equal to what that task gave (the ledger is never edited).
-- SQL views built so far: `v_daily_xp` (XP gained / lost / net per day) and `v_quest_progress` (steps and steps done per quest).
+- SQL views built so far: `v_daily_xp` (XP gained / lost / net per day) and `v_quest_progress` (steps and steps done per quest), `v_skill_weeks` (sessions and hours per skill per week, v2.0).
 
 - **Level, rank and total XP are not stored; they are computed** from the sum of `XpEvent.amount`.
 - `Workout.external_id` (`apple:<activity>:<start>`) stops the same workout being imported twice.
@@ -394,6 +418,7 @@ These would teach prompt design, structured outputs (JSON), API key handling, an
 | 10 | Can XP loss drop a level/rank? | **Decided:** yes, you can level down (floor: 0 XP / level 1) |
 | 13 | Sync Mac and iPhone saves | **Open:** each device has its own SQLite file for now. Options later: iCloud file sync, export/import, or a small backend |
 | 14 | iPhone approach | **Decided (v1.1):** one Python/Flet app on both, HealthKit through a Flet extension (not a Swift companion or a rewrite) |
+| 15 | Skill levels | **Decided (v2.0):** Focus hours, scroll wheel, INT unchanged, proof star needed from Advanced up |
 | 11 | Character art source | **Decided style:** Korean manhwa, original character. **Now:** Python-drawn art; AI-generated art can replace it (prompts in `docs/hero_art_prompts.md`) |
 
 ---
@@ -490,3 +515,5 @@ Questions you could be asked about a project like this:
 | 2026-12-13 | v1.6 | Hero stages now change at the same levels as ranks (1, 10, 20, 30, 40, 50; was 1, 5, 10, 20, 35, 50), so every rank-up is a transformation. New stage looks and VRoid Studio art tips (section 3). |
 | 2026-12-13 | v1.7 | Fitness overview with tappable Workouts / PT cards (side by side on phone) opening their own pages. Ayush's training plan (section 7.2): daily PT block as a checklist, a routine for every day Mon–Sat (Push A, Pull A, Conditioning, Push B, Pull B, Long Cardio) loaded once, today's routine highlighted. |
 | 2026-12-19 | v1.8 | Progressive disclosure: Todos tab no longer lists quest steps (they live on Quests) and drops the always-open add form for a ghost row at the bottom (picked from 3 prototypes). Quests page: folded quest cards, ghost rows for new quests and steps, rare actions in a ⋯ menu. Swipe left on a todo for Archive / Delete (replaces the archive icon; Delete takes back the XP). Live workout restyled as a compact set table with last-time per set, green ticked sets, progress bar; timed exercises log time only. |
+| 2026-12-19 | v1.9 | Focus: a sunflower that grows every session and blooms on the 4th, a wandering sun lamp, soft original music with a mute button (section 4.7). |
+| 2026-12-26 | v2.0 | Skill levels (new section 4.8): scroll wheel on the Focus screen, Skills page opened from Hero, titles Novice to Grandmaster by Focus hours, proof projects that earn a star, Ayush's 9 study plan skills. New tables Skill, SkillEvent, SkillQuest and view `v_skill_weeks`. The Focus label box is replaced by the wheel. |
