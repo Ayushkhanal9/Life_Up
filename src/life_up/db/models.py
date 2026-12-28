@@ -281,6 +281,16 @@ class SkillCredit(Base):
     created_at: Mapped[datetime] = mapped_column(default=now)
 
 
+class SkillCheck(Base):
+    """One thing you can do without help, from a skill's checklist (v2.3). Unticking deletes the row."""
+
+    __tablename__ = "skill_checks"
+
+    skill_id: Mapped[int] = mapped_column(ForeignKey("skills.id"), primary_key=True)
+    item: Mapped[str] = mapped_column(String(20), primary_key=True)  # a key in core/skill_lists.py
+    learned_at: Mapped[datetime] = mapped_column(default=now)
+
+
 class SkillQuest(Base):
     """Marks a quest as the proof project of a skill. Finishing it earns the skill's star."""
 

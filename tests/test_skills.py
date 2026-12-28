@@ -134,7 +134,7 @@ def test_old_save_file_opens(tmp_path):
     Game(engine).create_character("Ayush")
     with engine.begin() as c:
         c.execute(text("DROP VIEW v_skill_weeks"))
-        for table in ("skill_credits", "skill_events", "skill_quests", "skills"):
+        for table in ("skill_checks", "skill_credits", "skill_events", "skill_quests", "skills"):
             c.execute(text(f"DROP TABLE {table}"))
     g = Game(make_engine(path))
     assert g.skills.ensure_plan() and g.player_name() == "Ayush"

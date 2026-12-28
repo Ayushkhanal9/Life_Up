@@ -2,6 +2,7 @@
 
 Time is a ledger like XP: one `skill_events` row per finished Focus session.
 Hours, titles and stars are never stored, always worked out from the rows.
+What you can do is separate: one `skill_checks` row per ticked checklist line (v2.3).
 """
 
 from collections.abc import Callable
@@ -12,9 +13,20 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from life_up.core import skill_tree, study_plan
-from life_up.core.skill_tree import RoleProgress
+from life_up.core.skill_lists import SKILL_LISTS
+from life_up.core.skill_tree import PROJECT, RoleProgress
 from life_up.core.skills import SkillLevel, skill_level
-from life_up.db.models import AppFlag, Completion, Quest, Skill, SkillCredit, SkillEvent, SkillQuest, Task
+from life_up.db.models import (
+    AppFlag,
+    Completion,
+    Quest,
+    Skill,
+    SkillCheck,
+    SkillCredit,
+    SkillEvent,
+    SkillQuest,
+    Task,
+)
 
 # Each batch of skills loads once per save, so a skill you hide later stays hidden.
 BATCHES = {"study_plan_v1": study_plan.SKILLS, "skill_tree_v1": skill_tree.NEW_SKILLS}
@@ -35,16 +47,16 @@ class SkillView:
     proof_steps: int
     proof_done: int
     head_start: bool = False  # past work was counted (see skill_tree.HEAD_START)
+    learned: frozenset[str] = frozenset()  # checklist keys, with "project" once the star is earned
 
     @property
     def started(self) -> bool:
-        return self.minutes > 0 or self.starred or self.proof_quest_id is not None
+        return self.minutes > 0 or bool(self.learned) or self.proof_quest_id is not None
 
 
 def roles_for(skills: list[SkillView]) -> dict[str, RoleProgress]:
-    minutes = {k.name: k.minutes for k in skills}
-    starred = {k.name for k in skills if k.starred}
-    return {r.name: skill_tree.role_progress(r, minutes, starred) for r in skill_tree.ROLES}
+    learned = {k.name: k.learned for k in skills}
+    return {r.name: skill_tree.role_progress(r, learned) for r in skill_tree.ROLES}
 
 
 class SkillsService:
@@ -58,6 +70,7 @@ class SkillsService:
         """Load the study plan's skills and the rest of the tree, once per save. True if it added any."""
         added = False
         with self._sessions.begin() as s:
+            self._rename(s)
             for flag, batch in BATCHES.items():
                 if s.get(AppFlag, flag):
                     continue
@@ -101,8 +114,17 @@ class SkillsService:
                 ).all()
             )
             credits = dict(s.execute(select(SkillCredit.skill_id, SkillCredit.minutes)).all())
+            checks: dict[int, set[str]] = {}
+            for skill_id, item in s.execute(select(SkillCheck.skill_id, SkillCheck.item)):
+                checks.setdefault(skill_id, set()).add(item)
             return [
-                self._view(s, k, minutes.get(k.id, 0.0) + credits.get(k.id, 0.0), k.id in credits)
+                self._view(
+                    s,
+                    k,
+                    minutes.get(k.id, 0.0) + credits.get(k.id, 0.0),
+                    k.id in credits,
+                    checks.get(k.id, set()),
+                )
                 for k in skills
             ]
 
@@ -119,7 +141,19 @@ class SkillsService:
         with self._sessions() as s:
             return s.scalars(select(SkillEvent.skill_id).order_by(SkillEvent.id.desc())).first()
 
-    # ---------- roles on the tree ----------
+    # ---------- checklists and roles on the tree ----------
+
+    def set_learned(self, skill_id: int, item: str, on: bool) -> None:
+        """Tick or untick one checklist line. The finish project isn't ticked: its quest earns it."""
+        with self._sessions.begin() as s:
+            lists = SKILL_LISTS[s.get(Skill, skill_id).name]
+            if item not in lists.basics and item not in lists.rest:
+                raise ValueError(f"no checklist line {item!r}")
+            row = s.get(SkillCheck, (skill_id, item))
+            if on and row is None:
+                s.add(SkillCheck(skill_id=skill_id, item=item, learned_at=self._clock()))
+            elif not on and row:
+                s.delete(row)
 
     def roles(self) -> dict[str, RoleProgress]:
         """Progress toward every job role. Hidden skills keep their hours but don't count."""
@@ -170,6 +204,17 @@ class SkillsService:
 
     # ---------- helpers ----------
 
+    def _rename(self, s: Session) -> None:
+        """Give v2.1 skills their new names, once per save. A name you already use is left alone."""
+        if s.get(AppFlag, "skill_names_v2"):
+            return
+        for old, new in skill_tree.RENAMED.items():
+            skill = self._find(s, old)
+            if skill and self._find(s, new) is None:
+                skill.name = new
+        s.flush()
+        s.add(AppFlag(key="skill_names_v2", value="done"))
+
     @staticmethod
     def _find(s: Session, name: str) -> Skill | None:
         return s.scalars(select(Skill).where(func.lower(Skill.name) == name.lower())).first()
@@ -194,7 +239,9 @@ class SkillsService:
         done = set(s.scalars(select(Completion.task_id).where(Completion.task_id.in_(ids))))
         return len(ids), len(done)
 
-    def _view(self, s: Session, skill: Skill, minutes: float, head_start: bool) -> SkillView:
+    def _view(
+        self, s: Session, skill: Skill, minutes: float, head_start: bool, learned: set[str]
+    ) -> SkillView:
         starred, running, steps = False, None, (0, 0)
         for q in self._proofs(s, skill.id):
             total, done = self._steps(s, q.id)
@@ -216,4 +263,5 @@ class SkillsService:
             proof_steps=steps[0],
             proof_done=steps[1],
             head_start=head_start,
+            learned=frozenset(learned | {PROJECT} if starred else learned),
         )

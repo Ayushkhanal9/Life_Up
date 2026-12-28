@@ -1,12 +1,13 @@
-"""The skill tree: how skills branch and which job roles they reach.
+"""The skill tree: how skills branch, which job roles they reach and how close you are.
 
 No database. The study plan's nine skills stay in core/study_plan.py; this file
 adds eleven more, says what each skill grows from, and lists the job roles.
+What to learn inside each skill is in core/skill_lists.py.
 """
 
 from dataclasses import dataclass
 
-from life_up.core.skills import TITLES, skill_level
+from life_up.core.skill_lists import SKILL_LISTS
 from life_up.core.study_plan import SKILLS, PlannedSkill
 
 
@@ -14,8 +15,8 @@ from life_up.core.study_plan import SKILLS, PlannedSkill
 class Role:
     name: str
     icon: str
-    grows_from: str  # the last skill on its branch; the role also needs this skill's star
-    needs: dict[str, str]  # skill -> title from core/skills.py; covers the role's whole branch
+    grows_from: str  # the last skill on its branch
+    needs: dict[str, int]  # skill -> how much of its checklist: BASICS, WHOLE or COMPLETE
 
 
 # fmt: off
@@ -27,8 +28,8 @@ PARENT = {
     "ML Basics": "AI Apps", "Customer Work": "AI Apps",
     "Data Analysis": "SQL", "Dashboards": "Data Analysis",
     "Business Analysis": "Data Analysis", "Data Pipelines": "Data Analysis",
-    "IT Support": None, "Accounts & Access": "IT Support", "Networking": "IT Support",
-    "Security": "Networking", "Training & Demos": "IT Support",
+    "IT Support": None, "Active Directory": "IT Support", "Computer Networks": "IT Support",
+    "Security": "Computer Networks", "Software Training": "IT Support",
 }
 
 NEW_SKILLS = [
@@ -39,13 +40,13 @@ NEW_SKILLS = [
         ("Write 5 guides with no company details", "Someone follows one without help"),
     ),
     PlannedSkill(
-        "Accounts & Access", "BADGE_ROUNDED",
+        "Active Directory", "BADGE_ROUNDED",
         "Active Directory, Entra ID, Microsoft 365, MFA, Intune",
         ("IT Support",), "Run a practice company's logins", "medium",
         ("Create 10 test users and 3 groups", "Turn on MFA", "Add and remove a user from a checklist"),
     ),
     PlannedSkill(
-        "Networking", "ROUTER_ROUNDED",
+        "Computer Networks", "ROUTER_ROUNDED",
         "TCP/IP, DNS, DHCP, Wi-Fi, VPN, firewalls",
         ("IT Support",), "Map and fix a home network", "medium",
         ("Draw your home network", "Break DNS on purpose and fix it", "Write down how you found it"),
@@ -53,11 +54,11 @@ NEW_SKILLS = [
     PlannedSkill(
         "Security", "SHIELD_ROUNDED",
         "Logs, alerts, SIEM tools, common attacks, incident reports",
-        ("Networking", "Accounts & Access"), "Catch a practice attack", "hard",
+        ("Computer Networks", "Active Directory"), "Catch a practice attack", "hard",
         ("Collect logs from a practice machine", "Alert on repeated failed logins", "Write a one-page incident report"),
     ),
     PlannedSkill(
-        "Training & Demos", "CO_PRESENT_ROUNDED",
+        "Software Training", "CO_PRESENT_ROUNDED",
         "Live demos, short videos, guides, checking people learned it",
         ("IT Support",), "Teach a tool to three people", "medium",
         ("Record a 5-minute demo", "Run one live session", "All three can do it alone"),
@@ -100,51 +101,60 @@ NEW_SKILLS = [
     ),
 ]
 
-B, I, A = "Beginner", "Intermediate", "Advanced"
+# How much of a skill's checklist a job needs. Each level includes the ones before it.
+BASICS, WHOLE, COMPLETE = 1, 2, 3
+LEVEL_NAMES = {BASICS: "Basics", WHOLE: "Whole list", COMPLETE: "Complete"}
+PROJECT = "project"  # the key of a skill's finish project; its proof star ticks it
+
+B, W, C = BASICS, WHOLE, COMPLETE
 ROLES = [
-    Role("IT Specialist", "SUPPORT_ROUNDED", "Accounts & Access",
-         {"IT Support": I, "Accounts & Access": I, "Networking": B, "Shell & Git": B}),
+    Role("IT Specialist", "SUPPORT_ROUNDED", "Active Directory",
+         {"Active Directory": C, "IT Support": W, "Computer Networks": B, "Shell & Git": B,
+          "Interviewing": B}),
     Role("Security Analyst", "SECURITY_ROUNDED", "Security",
-         {"Security": I, "Networking": I, "IT Support": B, "Accounts & Access": B, "Python": B}),
-    Role("AI Adoption Specialist", "TIPS_AND_UPDATES_ROUNDED", "Training & Demos",
-         {"Training & Demos": I, "IT Support": B, "AI Apps": B}),
+         {"Security": C, "Computer Networks": W, "IT Support": B, "Active Directory": B, "Python": B,
+          "Interviewing": B}),
+    Role("AI Adoption Specialist", "TIPS_AND_UPDATES_ROUNDED", "Software Training",
+         {"Software Training": C, "IT Support": B, "AI Apps": B, "Interviewing": B}),
     Role("Data Analyst", "ANALYTICS_ROUNDED", "Dashboards",
-         {"SQL": I, "Data Analysis": I, "Dashboards": I, "Shell & Git": B, "Python": B}),
+         {"Dashboards": C, "SQL": W, "Data Analysis": W, "Shell & Git": B, "Python": B,
+          "Interviewing": B}),
     Role("Business Analyst", "SCHEMA_ROUNDED", "Business Analysis",
-         {"Business Analysis": I, "Shell & Git": B, "Python": B, "SQL": B, "Data Analysis": B,
-          "Dashboards": B}),
+         {"Business Analysis": C, "Shell & Git": B, "Python": B, "SQL": B, "Data Analysis": B,
+          "Dashboards": B, "Interviewing": B}),
     Role("Data Engineer", "DNS_ROUNDED", "Data Pipelines",
-         {"Data Pipelines": A, "Python": I, "SQL": I, "Shell & Git": B, "Data Analysis": B,
-          "Cloud": B}),
+         {"Data Pipelines": C, "Python": W, "SQL": W, "Shell & Git": B, "Data Analysis": B,
+          "Cloud": B, "Interviewing": W}),
     Role("Software Engineer", "TERMINAL_ROUNDED", "Web Apps",
-         {"Web Apps": A, "Python": I, "CS Basics": I, "APIs": I, "Shell & Git": B, "SQL": B,
-          "Cloud": B}),
+         {"Web Apps": C, "Python": W, "CS Basics": W, "APIs": W, "Shell & Git": B, "SQL": B,
+          "Cloud": B, "Interviewing": W}),
     Role("Cloud Engineer", "CLOUD_DONE_ROUNDED", "Cloud",
-         {"Cloud": A, "Shell & Git": I, "Networking": I, "Python": B, "SQL": B, "APIs": B}),
+         {"Cloud": C, "Shell & Git": W, "Computer Networks": W, "Python": B, "SQL": B, "APIs": B,
+          "Interviewing": W}),
     Role("AI Engineer", "AUTO_AWESOME_ROUNDED", "ML Basics",
-         {"AI Apps": A, "Python": I, "APIs": I, "Shell & Git": B, "CS Basics": B, "SQL": B,
-          "Cloud": B, "ML Basics": B}),
+         {"AI Apps": C, "Python": W, "APIs": W, "Shell & Git": B, "CS Basics": B, "SQL": B,
+          "Cloud": B, "ML Basics": B, "Interviewing": W}),
     Role("Solutions Engineer", "HANDSHAKE_ROUNDED", "Customer Work",
-         {"Customer Work": I, "Training & Demos": I, "APIs": I, "Shell & Git": B, "Python": B,
-          "SQL": B, "AI Apps": B}),
+         {"Customer Work": C, "APIs": W, "Software Training": W, "Shell & Git": B, "Python": B,
+          "SQL": B, "AI Apps": B, "Interviewing": W}),
     Role("Forward Deployed Engineer", "ROCKET_LAUNCH_ROUNDED", "Customer Work",
-         {"AI Apps": A, "Customer Work": A, "Python": I, "SQL": I, "APIs": I, "Shell & Git": B,
-          "CS Basics": B, "Cloud": B}),
+         {"AI Apps": C, "Customer Work": C, "Python": W, "SQL": W, "APIs": W, "Shell & Git": B,
+          "CS Basics": B, "Cloud": B, "Interviewing": W}),
 ]
 
-# Where each circle sits in the drawing: 760 wide, 1010 tall, y grows downward.
+# Where each ring sits in the drawing: 760 wide, y grows downward, the ground is at 822.
 POS = {
-    "Shell & Git": (384, 912), "Python": (384, 832), "SQL": (384, 732), "APIs": (384, 592),
-    "AI Apps": (384, 444), "Customer Work": (384, 304), "IT Support": (172, 896),
-    "Accounts & Access": (72, 808), "Networking": (172, 796), "Training & Demos": (272, 808),
-    "Security": (172, 716), "CS Basics": (506, 808), "Data Analysis": (588, 696),
-    "Dashboards": (488, 596), "Business Analysis": (588, 580), "Data Pipelines": (688, 596),
-    "Web Apps": (272, 520), "Cloud": (152, 500), "ML Basics": (508, 376),
-    "IT Specialist": (72, 716), "Security Analyst": (172, 632),
-    "AI Adoption Specialist": (272, 716), "Data Analyst": (488, 508),
-    "Business Analyst": (588, 492), "Data Engineer": (688, 508), "Software Engineer": (272, 428),
-    "Cloud Engineer": (152, 408), "AI Engineer": (508, 288), "Solutions Engineer": (248, 228),
-    "Forward Deployed Engineer": (384, 136), "Interviewing": (632, 136),
+    "Shell & Git": (384, 736), "Python": (384, 640), "SQL": (384, 532), "APIs": (384, 416),
+    "AI Apps": (384, 276), "Customer Work": (384, 162), "IT Support": (172, 736),
+    "Active Directory": (60, 632), "Computer Networks": (172, 632), "Software Training": (284, 632),
+    "Security": (172, 540), "CS Basics": (506, 632), "Data Analysis": (588, 518),
+    "Dashboards": (476, 416), "Business Analysis": (588, 416), "Data Pipelines": (700, 416),
+    "Web Apps": (272, 306), "Cloud": (152, 356), "ML Basics": (508, 212),
+    "IT Specialist": (60, 530), "Security Analyst": (172, 450),
+    "AI Adoption Specialist": (284, 530), "Data Analyst": (476, 316),
+    "Business Analyst": (588, 316), "Data Engineer": (700, 316), "Software Engineer": (272, 202),
+    "Cloud Engineer": (152, 256), "AI Engineer": (508, 116), "Solutions Engineer": (240, 86),
+    "Forward Deployed Engineer": (384, 52), "Interviewing": (660, 60),
 }
 # fmt: on
 
@@ -156,33 +166,51 @@ DEFAULT_GOAL = "Forward Deployed Engineer"
 # It's a switch on the Skills page, off until Ayush turns it on.
 HEAD_START = {"IT Support": (25, "Day job")}
 
-HOURS = {title: hours for hours, title in TITLES}
+# Skills renamed since v2.1: old name -> new name. Their hours stay.
+RENAMED = {
+    "Accounts & Access": "Active Directory",
+    "Networking": "Computer Networks",
+    "Training & Demos": "Software Training",
+}
+
+
+def needed_keys(skill: str, level: int) -> set[str]:
+    """The checklist keys a job needs from a skill: "b1", "r2"... and the project if it wants it all."""
+    lists = SKILL_LISTS[skill]
+    keys = set(lists.basics)
+    if level >= WHOLE:
+        keys |= set(lists.rest)
+    if level >= COMPLETE:
+        keys.add(PROJECT)
+    return keys
 
 
 @dataclass(frozen=True)
 class RoleProgress:
     role: Role
-    hours: float  # hours that count: each skill stops at its target
-    total: float
-    missing: tuple[str, ...]  # skills still below their title
-    needs_star: bool  # the last skill on the branch has no proof star yet
+    parts: dict[str, tuple[int, int]]  # skill -> (learned, needed)
+
+    @property
+    def learned(self) -> int:
+        return sum(done for done, _ in self.parts.values())
+
+    @property
+    def total(self) -> int:
+        return sum(needed for _, needed in self.parts.values())
 
     @property
     def progress(self) -> float:
-        return self.hours / self.total
+        return self.learned / self.total
 
     @property
     def reached(self) -> bool:
-        return not self.missing and not self.needs_star
+        return self.learned == self.total
 
 
-def role_progress(role: Role, minutes: dict[str, float], starred: set[str]) -> RoleProgress:
-    """How close you are to a role, from each skill's minutes and stars."""
-    done, missing = 0.0, []
-    for skill, title in role.needs.items():
-        have = minutes.get(skill, 0.0)
-        done += min(have / 60, HOURS[title])
-        if HOURS[skill_level(have, skill in starred).title] < HOURS[title]:
-            missing.append(skill)
-    total = sum(HOURS[title] for title in role.needs.values())
-    return RoleProgress(role, done, total, tuple(missing), role.grows_from not in starred)
+def role_progress(role: Role, learned: dict[str, frozenset[str]]) -> RoleProgress:
+    """How close you are to a job, from the checklist keys learned in each skill."""
+    parts = {}
+    for skill, level in role.needs.items():
+        keys = needed_keys(skill, level)
+        parts[skill] = (len(keys & learned.get(skill, frozenset())), len(keys))
+    return RoleProgress(role, parts)

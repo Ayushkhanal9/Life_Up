@@ -1,46 +1,43 @@
-"""The Skills page (v2.1): a tree of 20 skills that branch out to 11 job roles.
+"""The Skills page (v2.3): a tree of 20 skills that branch out to 11 jobs.
 
-Drag to pan and pinch to zoom. Pick one goal role: the branches it needs light
-up and the rest of the tree dims. Nothing is locked, dim just means "not now".
-Tap a skill or a role to open its details in a bottom sheet.
+Each skill is a ring with one slice per thing to learn: green = you can do it,
+gold = your goal job needs it, gray = extra. Tap a ring for its checklist, or a
+job for what it needs. On a laptop the details sit beside the tree, on a phone
+they open in a bottom sheet. Nothing is locked.
 
-The data (branches, roles, positions) lives in core/skill_tree.py. The List tab
-is the card list from ui/skills.py.
+What to learn is in core/skill_lists.py; branches, jobs and positions are in
+core/skill_tree.py. The List tab comes from ui/skills.py.
 """
+
+import math
 
 import flet as ft
 import flet.canvas as cv
 
 from life_up.core import skill_tree as tree
-from life_up.core.skills import TITLES
+from life_up.core.skill_lists import SKILL_LISTS
 from life_up.ui import theme as t
-from life_up.ui.skills import close_sheet, hours_text, icon_of, open_page, skill_card, skill_list
+from life_up.ui.skills import (
+    close_sheet,
+    head_start_switch,
+    hide_button,
+    hours_text,
+    icon_of,
+    open_page,
+    proof_row,
+    skill_list,
+)
 
-W, H = 760, 936
-TOP = 64  # empty space above the drawing in tree.POS
-GROUND = (384, 964)
-SPLIT_NAME = 11  # longer names wrap onto two lines...
-WIDE = {
-    "Customer Work": 116,
-    "Data Analysis": 112,
-    "AI Engineer": 104,
-    "Interviewing": 104,
-}  # ...except these
-BOX_W = {**WIDE, "Forward Deployed Engineer": 148}
-THICK = {  # the trunk is thickest at the ground
-    "Shell & Git": 22,
-    "Python": 18,
-    "SQL": 16,
-    "APIs": 14,
-    "AI Apps": 12,
-    "IT Support": 12,
-    "Data Analysis": 11,
-    "Customer Work": 10,
-    "Forward Deployed Engineer": 8,
-}
-BARK = ft.Colors.with_opacity(0.11, "#FFFFFF")
+W, H = 760, 850
+GROUND = (384, 822)
+RING, SLICE, GAP = 30, 6, 0.13  # ring radius, slice thickness, space between slices (radians)
+SIDE_WIDTH = 380  # the details panel on a laptop
+
 GOAL = t.GOLD
-FIT_MARGIN = 0.97
+PANEL = "#1A1630"
+LIMB, LIMB_GLOW, LIMB_LIT = "#332E54", "#7A6416", "#D9AE1B"
+SLICE_LEARNED, SLICE_NEEDED, SLICE_EXTRA = t.XP_GREEN, "#A8850F", "#454069"
+FADED = "#A9A5C6"
 
 
 def goal_role(app) -> tree.Role:
@@ -48,459 +45,593 @@ def goal_role(app) -> tree.Role:
     return tree.ROLE_BY_NAME.get(name, tree.ROLE_BY_NAME[tree.DEFAULT_GOAL])
 
 
-def set_goal(app, role: tree.Role) -> None:
-    app.game.set_setting("goal_role", role.name)
-    app.ui_state["tree_at"] = role.name  # slide the tree over to the new goal
-    close_sheet(app)
-    app.toast(f"Goal: {role.name}", GOAL, ft.Icons.FLAG_ROUNDED)
-    app.refresh()
-
-
 def build_skills(app) -> ft.Control:
-    skills = app.game.skills.all()
-    view = app.ui_state.setdefault("skills_view", "tree")
-    if app.entering:
-        app.ui_state["tree_at"] = goal_role(app).name
-    header = ft.Row(
-        [
-            ft.Row(
-                [
-                    ft.IconButton(
-                        ft.Icons.ARROW_BACK_ROUNDED,
-                        icon_color=t.TEXT,
-                        tooltip="Back to Hero",
-                        on_click=lambda e: open_page(app, None),
-                    ),
-                    t.title("Skills", 24),
-                    t.label(f"{hours_text(sum(k.minutes for k in skills))} total", 10),
-                ],
-                spacing=6,
-            ),
-            _tabs(app, view),
-        ],
-        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-    )
-    if view == "list":
-        needs = goal_role(app).needs
-        return ft.Column([header, skill_list(app, skills, needs)], spacing=10, expand=True)
-    return ft.Column(
-        [header, _goal_card(app, skills), _tree(app, skills), ft.Container(height=2)], spacing=10, expand=True
-    )
+    return SkillsPage(app).build()
 
 
-def _tabs(app, view: str) -> ft.Control:
-    def tab(key: str, icon) -> ft.Control:
-        on = key == view
-        return ft.Container(
-            ft.Icon(icon, size=18, color=t.TEXT if on else t.TEXT_DIM),
-            padding=ft.Padding.symmetric(horizontal=14, vertical=7),
-            border_radius=12,
-            bgcolor=ft.Colors.with_opacity(0.35, t.ACCENT) if on else None,
-            tooltip=key.capitalize(),
-            on_click=lambda e: app.set_ui("skills_view", key),
-        )
+class SkillsPage:
+    """Ticking a line redraws the parts below in place, so the tree and the list don't jump."""
 
-    return ft.Container(
-        ft.Row(
-            [tab("tree", ft.Icons.ACCOUNT_TREE_ROUNDED), tab("list", ft.Icons.VIEW_AGENDA_ROUNDED)],
-            spacing=2,
-            tight=True,
-        ),
-        border=ft.Border.all(1, t.GLASS_BORDER),
-        border_radius=14,
-        padding=2,
-    )
+    def __init__(self, app):
+        self.app = app
+        self.ui = app.ui_state  # "skills_view", "tree_sel" (the open skill or job), "tree_at", "tree_fit"
+        self.view = self.ui.setdefault("skills_view", "tree")
+        self.role = goal_role(app)
+        self.load()
+        if app.entering or self.ui.get("tree_sel") not in tree.POS:
+            self.ui["tree_sel"] = self.ui["tree_at"] = self.next_skill()
+        self.goal_box = ft.Container()
+        self.canvas = cv.Canvas([], width=W, height=H)
+        self.stack = ft.Stack([], width=W, height=H)
+        self.side = ft.Column(spacing=10, expand=True, scroll=ft.ScrollMode.AUTO)
+        self.sheet_body: ft.Column | None = None
+        self.sheet_name = ""
 
+    def load(self) -> None:
+        self.skills = {k.name: k for k in self.app.game.skills.all()}
+        self.roles = self.app.game.skills.roles()
 
-def _goal_card(app, skills) -> ft.Control:
-    role = goal_role(app)
-    p = app.game.skills.roles()[role.name]
-    menu = ft.PopupMenuButton(
-        content=ft.Container(
-            ft.Text("Change", size=13, font_family="BodyBold", color=t.ACCENT_2),
-            padding=ft.Padding.symmetric(horizontal=8, vertical=6),
-        ),
-        tooltip="Pick another goal role",
-        bgcolor="#1D1A31",
-        items=[
-            ft.PopupMenuItem(
-                content=ft.Text(r.name, color=GOAL if r is role else t.TEXT),
-                icon=getattr(ft.Icons, r.icon),
-                on_click=lambda e, r=r: set_goal(app, r),
-            )
-            for r in tree.ROLES
-        ],
-    )
-    return t.glass(
-        ft.Column(
+    def next_skill(self) -> str:
+        """Where to open the tree: the lowest skill your goal still needs something from."""
+        parts = self.roles[self.role.name].parts
+        todo = [k for k, (done, needed) in parts.items() if done < needed and k in tree.PARENT]
+        return max(todo, key=lambda k: tree.POS[k][1], default=self.role.name)
+
+    # ---------- the page ----------
+
+    def build(self) -> ft.Control:
+        header = ft.Row(
             [
                 ft.Row(
                     [
-                        ft.Container(
-                            ft.Row(
-                                [
-                                    t.icon_badge(getattr(ft.Icons, role.icon), GOAL, 38),
-                                    ft.Column(
-                                        [
-                                            t.label("Goal", 10),
-                                            ft.Text(role.name, size=16, font_family="BodyBold", color=t.TEXT),
-                                        ],
-                                        spacing=0,
-                                        expand=True,
-                                    ),
-                                ],
-                                spacing=10,
-                            ),
-                            expand=True,
-                            on_click=lambda e: _role_sheet(app, role),
+                        ft.IconButton(
+                            ft.Icons.ARROW_BACK_ROUNDED,
+                            icon_color=t.TEXT,
+                            tooltip="Back to Hero",
+                            on_click=lambda e: open_page(self.app, None),
                         ),
-                        menu,
+                        t.title("Skills", 24),
+                        t.label(f"{hours_text(sum(k.minutes for k in self.skills.values()))} total", 10),
                     ],
-                    spacing=4,
+                    spacing=6,
                 ),
-                t.bar(p.progress, height=7, colors=["#F59E0B", GOAL], glow=False),
-                t.dim(_role_line(p), 12),
+                self.tabs(),
             ],
-            spacing=8,
-        ),
-        padding=12,
-        radius=18,
-    )
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+        )
+        if self.view == "list":
+            body = skill_list(
+                self.app, list(self.skills.values()), self.role.needs, lambda k: self.open_sheet(k.name)
+            )
+            return ft.Column([header, body], spacing=10, expand=True)
+        self.draw()
+        left = ft.Column([self.goal_box, self.tree_view()], spacing=10, expand=True)
+        body = left
+        if not self.app.mobile:
+            panel = ft.Container(
+                self.side,
+                width=SIDE_WIDTH,
+                padding=ft.Padding.only(left=18, right=12, top=16, bottom=8),
+                border_radius=20,
+                border=ft.Border.all(1, t.GLASS_BORDER),
+                bgcolor=PANEL,
+            )
+            body = ft.Row(
+                [left, panel],
+                spacing=14,
+                expand=True,
+                vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+            )
+        return ft.Column([header, body, ft.Container(height=2)], spacing=10, expand=True)
 
+    def tabs(self) -> ft.Control:
+        def tab(key: str, icon) -> ft.Control:
+            on = key == self.view
+            return ft.Container(
+                ft.Icon(icon, size=18, color=t.TEXT if on else t.TEXT_DIM),
+                padding=ft.Padding.symmetric(horizontal=14, vertical=7),
+                border_radius=12,
+                bgcolor=ft.Colors.with_opacity(0.35, t.ACCENT) if on else None,
+                tooltip=key.capitalize(),
+                on_click=lambda e: self.app.set_ui("skills_view", key),
+            )
 
-def _role_line(p: tree.RoleProgress) -> str:
-    if p.reached:
-        return "Role reached!"
-    line = f"{hours_text(p.hours * 60)} of {p.total} h"
-    if not p.missing:
-        return f"{line} · star needed: {p.role.grows_from}"
-    n = len(p.missing)
-    return f"{line} · {n} skill{'s' if n > 1 else ''} to go"
+        return ft.Container(
+            ft.Row(
+                [tab("tree", ft.Icons.ACCOUNT_TREE_ROUNDED), tab("list", ft.Icons.VIEW_AGENDA_ROUNDED)],
+                spacing=2,
+                tight=True,
+            ),
+            border=ft.Border.all(1, t.GLASS_BORDER),
+            border_radius=14,
+            padding=2,
+        )
 
+    def draw(self) -> None:
+        """Fill every part from the latest data. Call `redraw` once the page is on screen."""
+        self.goal_box.content = self.goal_card()
+        self.canvas.shapes = [*self.limbs(), *self.rings()]
+        nodes = [n for name in tree.ALL_SKILLS if name in self.skills for n in self.skill_node(name)]
+        self.stack.controls = [self.canvas, *nodes, *[self.role_node(p) for p in self.roles.values()]]
+        if not self.app.mobile:
+            self.side.controls = self.details(self.ui["tree_sel"])
+        if self.sheet_body:
+            self.sheet_body.controls = self.details(self.sheet_name)
 
-# ---------- the drawing ----------
+    def redraw(self) -> None:
+        self.load()
+        self.draw()
+        self.app.page.update()
 
+    # ---------- what taps do ----------
 
-def _spot(name: str) -> tuple[float, float]:
-    x, y = tree.POS[name]
-    return x, y - TOP
-
-
-def _limbs() -> list[tuple[str | None, str]]:
-    """Every branch as (from, to), skills first, then roles."""
-    return [(p, c) for c, p in tree.PARENT.items()] + [(r.grows_from, r.name) for r in tree.ROLES]
-
-
-def _limb_path(parent: str | None, child: str, width: float, color: str) -> cv.Path:
-    x1, y1 = _spot(parent) if parent else (GROUND[0], GROUND[1] - TOP)
-    x2, y2 = _spot(child)
-    rise = y2 - y1
-    return cv.Path(
-        [
-            cv.Path.MoveTo(x1, y1),
-            cv.Path.CubicTo(x1, y1 + rise * 0.55, x2, y2 - rise * 0.6, x2, y2),
-        ],
-        paint=ft.Paint(
-            style=ft.PaintingStyle.STROKE, stroke_width=width, stroke_cap=ft.StrokeCap.ROUND, color=color
-        ),
-    )
-
-
-def _tree(app, skills) -> ft.Control:
-    role = goal_role(app)
-    wanted = {*role.needs, role.name}
-    roles = app.game.skills.roles()
-    by_name = {k.name: k for k in skills}
-
-    def width(parent, child) -> float:
-        return THICK.get(child, 4 if child in tree.ROLE_BY_NAME else 7)
-
-    dim, lit = [], []
-    for parent, child in _limbs():
-        if child in wanted and (parent is None or parent in wanted):
-            w = width(parent, child)
-            lit.append(_limb_path(parent, child, w + 8, ft.Colors.with_opacity(0.10, GOAL)))
-            lit.append(_limb_path(parent, child, w, "#7A6428"))
+    def select(self, name: str) -> None:
+        self.ui["tree_sel"] = self.ui["tree_at"] = name
+        if self.app.mobile:
+            self.open_sheet(name)
         else:
-            dim.append(_limb_path(parent, child, width(parent, child), BARK))
-    ground = cv.Line(
-        24,
-        GROUND[1] - TOP,
-        W - 24,
-        GROUND[1] - TOP,
-        paint=ft.Paint(stroke_width=1.5, color=ft.Colors.with_opacity(0.25, "#FFFFFF")),
-    )
-    nodes = [_skill_node(app, by_name[n], n in wanted) for n in tree.ALL_SKILLS if n in by_name]
-    nodes += [_role_node(app, roles[r.name], r is role) for r in tree.ROLES]
-    viewer = ft.InteractiveViewer(
-        ft.Stack([cv.Canvas([*dim, ground, *lit], width=W, height=H), *nodes], width=W, height=H),
-        constrained=False,
-        min_scale=0.3,
-        max_scale=2.5,
-        boundary_margin=ft.Margin.all(500),
-    )
-    state = {"size": None, "fit": app.ui_state.get("tree_fit", False)}
+            self.redraw()
+            self.app.page.run_task(self.side.scroll_to, offset=0, duration=0)
 
-    async def place() -> None:
-        """Zoom to the whole tree, or center the goal (or the last thing tapped)."""
-        if state["size"] is None:
-            return  # not laid out yet; on_size places it
-        vw, vh = state["size"]
-        await viewer.reset()
-        if state["fit"]:
-            scale = min(vw / W, vh / H) * FIT_MARGIN
-            await viewer.zoom(scale)
-            await viewer.pan((vw / scale - W) / 2, (vh / scale - H) / 2)
-        else:
-            x, y = _spot(app.ui_state.get("tree_at") or role.name)
-            # Show the target near the top when it's high on the tree, so its branch is visible too.
-            await viewer.pan(vw / 2 - x, min(24 - (y - 60) if y < vh / 2 else vh / 2 - y, 24))
+    def tick(self, k, item: str) -> None:
+        was = self.roles
+        self.app.game.skills.set_learned(k.id, item, item not in k.learned)
+        self.redraw()
+        if any(p.reached and not was[n].reached for n, p in self.roles.items()):
+            close_sheet(self.app)
+            self.app.check_roles(was)
 
-    def on_size(e):
-        first, state["size"] = state["size"] is None, (e.width, e.height)
-        if first or state["fit"]:  # keep the whole tree in view when the Mac window changes size
-            app.page.run_task(place)
+    def set_goal(self, role: tree.Role) -> None:
+        self.app.game.set_setting("goal_role", role.name)
+        self.role = role
+        close_sheet(self.app)
+        self.load()
+        self.ui["tree_sel"] = self.ui["tree_at"] = role.name
+        self.app.toast(f"Goal: {role.name}", GOAL, ft.Icons.FLAG_ROUNDED)
+        self.app.refresh()
 
-    def toggle_fit(_e):
-        state["fit"] = app.ui_state["tree_fit"] = not state["fit"]
-        fit_btn.icon = _fit_icon(state["fit"])
-        app.page.run_task(place)
-        app.page.update()
+    def open_sheet(self, name: str) -> None:
+        self.sheet_name = name
+        self.sheet_body = ft.Column(self.details(name), spacing=10, scroll=ft.ScrollMode.AUTO, expand=True)
+        sheet = ft.BottomSheet(
+            ft.Container(
+                self.sheet_body,
+                padding=ft.Padding.only(left=18, right=18),
+                width=560,
+                height=(self.app.page.height or 800) * 0.74,
+            ),
+            bgcolor=PANEL,
+            show_drag_handle=True,
+            scrollable=True,
+            draggable=True,
+            on_dismiss=lambda e: self.sheet_closed(),
+        )
+        self.ui["sheet"] = sheet
+        self.app.page.show_dialog(sheet)
 
-    fit_btn = ft.IconButton(
-        _fit_icon(state["fit"]),
-        icon_color=t.TEXT,
-        bgcolor=ft.Colors.with_opacity(0.85, "#1D1A31"),
-        tooltip="Whole tree / goal",
-        on_click=toggle_fit,
-        right=8,
-        bottom=8,
-    )
-    return ft.Container(
-        ft.Stack(
-            [
-                # The size listener must sit inside the positioned box, or Flutter shows a gray error box.
-                ft.Container(ft.Container(viewer, on_size_change=on_size), left=0, top=0, right=0, bottom=0),
-                fit_btn,
+    def sheet_closed(self) -> None:
+        self.sheet_body = None
+        if self.view == "list" and self.ui.get("skills_view") == "list":
+            self.app.refresh()  # the cards show what was just ticked
+
+    # ---------- the goal ----------
+
+    def goal_card(self) -> ft.Control:
+        role, p = self.role, self.roles[self.role.name]
+        menu = ft.PopupMenuButton(
+            content=ft.Container(
+                ft.Text("Change", size=13, font_family="BodyBold", color=t.ACCENT_2),
+                padding=ft.Padding.symmetric(horizontal=8, vertical=6),
+            ),
+            tooltip="Pick another goal job",
+            bgcolor="#1D1A31",
+            items=[
+                ft.PopupMenuItem(
+                    content=ft.Text(r.name, color=GOAL if r is role else t.TEXT),
+                    icon=getattr(ft.Icons, r.icon),
+                    on_click=lambda e, r=r: self.set_goal(r),
+                )
+                for r in tree.ROLES
             ],
-        ),
-        expand=True,
-        border_radius=20,
-        border=ft.Border.all(1, t.GLASS_BORDER),
-        bgcolor=ft.Colors.with_opacity(0.25, "#000000"),
-        clip_behavior=ft.ClipBehavior.HARD_EDGE,
-    )
-
-
-def _fit_icon(fit: bool):
-    return ft.Icons.CENTER_FOCUS_STRONG_ROUNDED if fit else ft.Icons.ZOOM_OUT_MAP_ROUNDED
-
-
-def _node(
-    app, name: str, lines: list[ft.Control], color: str, strength: float, on_click, **box
-) -> ft.Control:
-    """One box on the tree. `strength` 0..1 is how brightly it's lit."""
-    x, y = _spot(name)
-    w = BOX_W.get(name, 92)
-    tall = len(name) > SPLIT_NAME and name not in WIDE
-    h = (46 if tall else 30) + 13 * (len(lines) - 1)
-
-    def click(_e):
-        app.ui_state["tree_at"] = name
-        on_click()
-
-    return ft.Container(
-        ft.Column(
-            lines,
-            spacing=0,
-            tight=True,
-            alignment=ft.MainAxisAlignment.CENTER,
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-        ),
-        left=x - w / 2,
-        top=y - h / 2,
-        width=w,
-        height=h,
-        alignment=ft.Alignment.CENTER,
-        bgcolor=ft.Colors.with_opacity(1, "#17132B"),
-        border=ft.Border.all(1.5, ft.Colors.with_opacity(0.35 + 0.65 * strength, color)),
-        shadow=ft.BoxShadow(blur_radius=18, color=ft.Colors.with_opacity(0.45, color))
-        if strength == 1
-        else None,
-        on_click=click,
-        **box,
-    )
-
-
-def _name(name: str, color: str) -> ft.Text:
-    return ft.Text(
-        name,
-        size=12.5,
-        font_family="BodyBold",
-        color=color,
-        text_align=ft.TextAlign.CENTER,
-        max_lines=2,
-        style=ft.TextStyle(height=1.15),
-    )
-
-
-def _small(text: str, color: str, star: bool = False) -> ft.Control:
-    words = ft.Text(text, size=11, font_family="BodyBold", color=color, style=ft.TextStyle(height=1.15))
-    if not star:
-        return words
-    return ft.Row(
-        [words, ft.Icon(ft.Icons.STAR_ROUNDED, size=12, color=GOAL)],
-        spacing=2,
-        tight=True,
-        alignment=ft.MainAxisAlignment.CENTER,
-    )
-
-
-def _skill_node(app, k, wanted: bool) -> ft.Control:
-    """Started skills glow in their title's colour. The goal's skills get a gold edge."""
-    started = k.minutes > 0 or k.starred
-    color = t.SKILL_COLORS[k.level.title] if started else GOAL if wanted else "#FFFFFF"
-    text = t.TEXT if started or wanted else ft.Colors.with_opacity(0.45, t.TEXT)
-    lines: list[ft.Control] = [_name(k.name, text)]
-    if started:
-        lines.append(_small(hours_text(k.minutes), color, star=k.starred))
-    elif k.name == "Interviewing":  # beside the tree and always open: every role uses it
-        color, text, wanted = t.ACCENT_2, t.TEXT, True
-        lines = [_name(k.name, text), _small("for every role", t.TEXT_DIM)]
-    strength = 1 if started else 0.4 if wanted else 0
-    return _node(
-        app,
-        k.name,
-        lines,
-        color,
-        strength,
-        lambda: _skill_sheet(app, k),
-        border_radius=9,
-        tooltip=k.level.name,
-    )
-
-
-def _role_node(app, p: tree.RoleProgress, is_goal: bool) -> ft.Control:
-    on = is_goal or p.reached
-    color = GOAL if on else t.XP_GREEN
-    text = t.TEXT if on else ft.Colors.with_opacity(0.5, t.TEXT)
-    lines: list[ft.Control] = [_name(p.role.name, text)]
-    if p.reached:
-        lines.append(_small("Reached", GOAL, star=True))
-    elif is_goal or p.hours:
-        lines.append(_small(f"{int(p.progress * 100)}%", color))
-    return _node(
-        app, p.role.name, lines, color, 1 if on else 0, lambda: _role_sheet(app, p.role), border_radius=24
-    )
-
-
-# ---------- bottom sheets ----------
-
-
-def _open_sheet(app, content: ft.Control) -> None:
-    sheet = ft.BottomSheet(
-        ft.Container(content, padding=ft.Padding.only(left=16, right=16, bottom=20), width=560),
-        bgcolor="#17132B",
-        show_drag_handle=True,
-        scrollable=True,
-        draggable=True,
-    )
-    app.ui_state["sheet"] = sheet
-    app.page.show_dialog(sheet)
-
-
-def _skill_sheet(app, k) -> None:
-    grows = tree.PARENT.get(k.name)
-    where = (
-        f"Grows from {grows}"
-        if grows
-        else "Every role uses it"
-        if k.name == "Interviewing"
-        else "A root skill"
-    )
-    needed = [r.name for r in tree.ROLES if k.name in r.needs]
-    parts = [skill_card(app, k, in_sheet=True), t.dim(where, 13)]
-    if needed:
-        parts.append(t.dim(f"Needed for {', '.join(needed)}", 13))
-    _open_sheet(app, ft.Column(parts, spacing=10, tight=True))
-
-
-def _role_sheet(app, role: tree.Role) -> None:
-    skills = {k.name: k for k in app.game.skills.all()}
-    p = app.game.skills.roles()[role.name]
-    titles = [name for _, name in TITLES]
-
-    def need_row(name: str, title: str) -> ft.Control:
-        k = skills.get(name)
-        ok = name not in p.missing
-        have = min(k.minutes / 60, tree.HOURS[title]) if k else 0
-        detail = "hidden" if k is None else f"{hours_text(have * 60)} / {tree.HOURS[title]} h"
-        if k and tree.HOURS[title] <= k.minutes / 60 and not ok:
-            detail = "needs its star"
-        return ft.Row(
+        )
+        names = ft.Row(
             [
-                ft.Icon(
-                    ft.Icons.CHECK_CIRCLE_ROUNDED
-                    if ok
-                    else icon_of(k)
-                    if k
-                    else ft.Icons.VISIBILITY_OFF_ROUNDED,
-                    size=18,
-                    color=t.XP_GREEN if ok else t.TEXT_DIM,
+                t.icon_badge(getattr(ft.Icons, role.icon), GOAL, 38),
+                ft.Column(
+                    [
+                        t.label("Goal job", 10),
+                        ft.Text(role.name, size=16, font_family="BodyBold", color=t.TEXT),
+                    ],
+                    spacing=0,
+                    expand=True,
                 ),
-                ft.Text(name, size=14, font_family="BodyMedium", color=t.TEXT, expand=True),
-                ft.Text(title, size=12, font_family="BodyBold", color=t.SKILL_COLORS[title]),
-                ft.Container(t.dim(detail, 12), width=86, alignment=ft.Alignment.CENTER_RIGHT),
             ],
             spacing=10,
         )
-
-    is_goal = role is goal_role(app)
-    ordered = sorted(role.needs.items(), key=lambda kv: -titles.index(kv[1]))
-    star_row = ft.Row(
-        [
-            ft.Icon(
-                ft.Icons.STAR_OUTLINE_ROUNDED if p.needs_star else ft.Icons.STAR_ROUNDED, size=18, color=GOAL
+        return t.glass(
+            ft.Column(
+                [
+                    ft.Row(
+                        [
+                            ft.Container(names, expand=True, on_click=lambda e: self.select(role.name)),
+                            menu,
+                        ],
+                        spacing=4,
+                    ),
+                    t.bar(p.progress, height=7, colors=["#F59E0B", GOAL], glow=False),
+                    t.dim(_role_line(p), 12),
+                ],
+                spacing=8,
             ),
-            ft.Text(f"{role.grows_from} proof project", size=14, color=t.TEXT, expand=True),
-            t.dim("to do" if p.needs_star else "done", 12),
-        ],
-        spacing=10,
-    )
-    _open_sheet(
-        app,
-        ft.Column(
-            [
+            padding=12,
+            radius=18,
+        )
+
+    # ---------- the drawing ----------
+
+    def limbs(self) -> list[cv.Shape]:
+        """Every branch as one curve. The goal's branches are lit, on top of the rest."""
+        wanted = {*self.role.needs, self.role.name}
+        branches = [(p, c) for c, p in tree.PARENT.items()] + [(r.grows_from, r.name) for r in tree.ROLES]
+        dim, lit = [], []
+        for parent, child in branches:
+            x1, y1 = tree.POS[parent] if parent else GROUND
+            x2, y2 = tree.POS[child]
+            mid = (y1 + y2) / 2
+            (lit if child in wanted and (parent is None or parent in wanted) else dim).extend(
+                [cv.Path.MoveTo(x1, y1), cv.Path.CubicTo(x1, mid, x2, mid, x2, y2)]
+            )
+        return [
+            cv.Line(24, GROUND[1], W - 24, GROUND[1], paint=ft.Paint(stroke_width=1.5, color="#4B4570")),
+            _stroke(dim, 7, LIMB),
+            _stroke(lit, 13, LIMB_GLOW),
+            _stroke(lit, 5, LIMB_LIT),
+        ]
+
+    def rings(self) -> list[cv.Shape]:
+        """A disc per skill, then all the slices: one path per colour keeps redraws quick."""
+        discs, slices = [], {SLICE_EXTRA: [], SLICE_NEEDED: [], SLICE_LEARNED: []}
+        for name, k in self.skills.items():
+            if name not in tree.ALL_SKILLS:
+                continue
+            x, y = tree.POS[name]
+            on = name == self.ui["tree_sel"] and not self.app.mobile
+            discs.append(cv.Circle(x, y, RING, paint=ft.Paint(color="#3B2F73" if on else "#151129")))
+            needed = tree.needed_keys(name, self.role.needs[name]) if name in self.role.needs else set()
+            keys = [*SKILL_LISTS[name].basics, *SKILL_LISTS[name].rest]
+            step, r = 2 * math.pi / len(keys), RING - SLICE / 2 - 2
+            for i, key in enumerate(keys):
+                color = SLICE_LEARNED if key in k.learned else SLICE_NEEDED if key in needed else SLICE_EXTRA
+                slices[color].append(
+                    cv.Path.Arc(x - r, y - r, 2 * r, 2 * r, -math.pi / 2 + i * step + GAP / 2, step - GAP)
+                )
+        return [*discs, *[_stroke(arcs, SLICE, color, round_ends=False) for color, arcs in slices.items()]]
+
+    def skill_node(self, name: str) -> list[ft.Control]:
+        """What sits on a ring: the number learned (a star once its project is done) and its name."""
+        k, (x, y) = self.skills[name], tree.POS[name]
+        color = t.TEXT if name in self.role.needs else FADED
+        middle = (
+            ft.Icon(ft.Icons.STAR_ROUNDED, size=24, color=GOAL)
+            if k.starred
+            else ft.Text(str(len(k.learned)), size=20, font_family="Display", color=color)
+        )
+        return [
+            ft.Container(
+                middle,
+                left=x - RING,
+                top=y - RING,
+                width=2 * RING,
+                height=2 * RING,
+                border_radius=RING,
+                alignment=ft.Alignment.CENTER,
+                on_click=lambda e: self.select(name),
+            ),
+            ft.Container(
+                ft.Container(
+                    ft.Text(name, size=12, font_family="BodyBold", color=color, no_wrap=True),
+                    padding=ft.Padding.symmetric(horizontal=4),
+                    border_radius=6,
+                    bgcolor=ft.Colors.with_opacity(0.85, t.BG),
+                ),
+                left=x - 62,
+                top=y + RING + 1,
+                width=124,
+                alignment=ft.Alignment.CENTER,
+            ),
+        ]
+
+    def role_node(self, p: tree.RoleProgress) -> ft.Control:
+        x, y = tree.POS[p.role.name]
+        w = 136 if len(p.role.name) > 22 else 102
+        lit = p.role is self.role or p.reached
+        return ft.Container(
+            ft.Text(
+                spans=[
+                    ft.TextSpan(p.role.name + " ", ft.TextStyle(color=t.TEXT if lit else "#C9C5DF")),
+                    ft.TextSpan(
+                        "Ready" if p.reached else f"{int(p.progress * 100)}%",
+                        ft.TextStyle(color=GOAL if lit else FADED),
+                    ),
+                ],
+                size=12,
+                font_family="BodyBold",
+                text_align=ft.TextAlign.CENTER,
+                style=ft.TextStyle(height=1.15),
+            ),
+            left=x - w / 2,
+            top=y - 27,
+            width=w,
+            height=54,
+            padding=ft.Padding.symmetric(horizontal=6),
+            border_radius=27,
+            alignment=ft.Alignment.CENTER,
+            bgcolor="#3A2F12" if lit else "#1C1930",
+            border=ft.Border.all(2, GOAL if lit else "#5B5679"),
+            shadow=ft.BoxShadow(blur_radius=22, color=ft.Colors.with_opacity(0.45, GOAL)) if lit else None,
+            on_click=lambda e: self.select(p.role.name),
+        )
+
+    def tree_view(self) -> ft.Control:
+        """The drawing inside a pan and zoom box, with a button for the whole tree."""
+        viewer = ft.InteractiveViewer(
+            self.stack,
+            constrained=False,
+            min_scale=0.3,
+            max_scale=2.5,
+            boundary_margin=ft.Margin.all(180 if self.app.mobile else 400),
+        )
+        state = {"size": None}
+
+        def start(view: float, length: float, spot: float) -> float:
+            """Center `spot`, but never show empty space past the drawing's edges."""
+            if view >= length:
+                return (view - length) / 2
+            return min(0, max(view / 2 - spot, view - length))
+
+        async def place() -> None:
+            if state["size"] is None:
+                return  # not laid out yet; on_size places it
+            vw, vh = state["size"]
+            await viewer.reset()
+            if self.ui.get("tree_fit"):
+                scale = min(vw / W, vh / H)
+                await viewer.zoom(scale)
+                await viewer.pan((vw / scale - W) / 2, (vh / scale - H) / 2)
+            else:
+                x, y = tree.POS[self.ui["tree_at"]]
+                await viewer.pan(start(vw, W, x), start(vh, H, y))
+
+        def on_size(e):
+            first, state["size"] = state["size"] is None, (e.width, e.height)
+            if first or self.ui.get("tree_fit"):  # keep the whole tree in view when the window changes size
+                self.app.page.run_task(place)
+
+        def toggle_fit(_e):
+            self.ui["tree_fit"] = not self.ui.get("tree_fit")
+            fit_btn.icon = fit_icon()
+            self.app.page.run_task(place)
+            self.app.page.update()
+
+        def fit_icon():
+            zoomed_out = self.ui.get("tree_fit")
+            return ft.Icons.CENTER_FOCUS_STRONG_ROUNDED if zoomed_out else ft.Icons.ZOOM_OUT_MAP_ROUNDED
+
+        fit_btn = ft.IconButton(
+            fit_icon(),
+            icon_color=t.TEXT,
+            bgcolor=ft.Colors.with_opacity(0.85, "#1D1A31"),
+            tooltip="Whole tree / close up",
+            on_click=toggle_fit,
+            right=8,
+            bottom=8,
+        )
+        return ft.Container(
+            ft.Stack(
+                [
+                    # The size listener must sit inside the positioned box, or Flutter shows a gray error box.
+                    ft.Container(
+                        ft.Container(viewer, on_size_change=on_size), left=0, top=0, right=0, bottom=0
+                    ),
+                    fit_btn,
+                ],
+            ),
+            expand=True,
+            border_radius=20,
+            border=ft.Border.all(1, t.GLASS_BORDER),
+            bgcolor=ft.Colors.with_opacity(0.25, "#000000"),
+            clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        )
+
+    # ---------- details: a skill's checklist, or what a job needs ----------
+
+    def details(self, name: str) -> list[ft.Control]:
+        if name in self.roles:
+            return self.role_details(self.roles[name])
+        return (
+            self.skill_details(self.skills[name]) if name in self.skills else [t.dim("This skill is hidden.")]
+        )
+
+    def skill_details(self, k) -> list[ft.Control]:
+        color = t.SKILL_COLORS[k.level.title]
+        parts = [
+            _heading(icon_of(k), color, k.name, f"{k.level.name} · {hours_text(k.minutes)} in Focus", color),
+        ]
+        lists = SKILL_LISTS.get(k.name)
+        if lists:
+            level = self.role.needs.get(k.name, 0)
+            need = tree.LEVEL_NAMES[level].lower() if level else ""
+            parts += [
+                ft.Text(lists.about, size=14, color=t.TEXT),
+                *([_start_here(lists)] if lists.start else []),
+                ft.Text(
+                    f"Your goal needs: {need}" if level else "Not needed for your goal",
+                    size=14,
+                    font_family="BodyBold",
+                    color=GOAL if level else t.TEXT_DIM,
+                ),
+                *self.section(k, "Basics", lists.basics, level >= tree.BASICS),
+                *self.section(k, "The rest", lists.rest, level >= tree.WHOLE),
+                _section_head("Finish project", int(k.starred), 1, level >= tree.COMPLETE),
+                t.dim(lists.project, 13),
+            ]
+        parts.append(proof_row(self.app, k))
+        if k.name in tree.HEAD_START:
+            parts.append(head_start_switch(self.app, k))
+        return [*parts, hide_button(self.app, k), ft.Container(height=8)]
+
+    def section(self, k, title: str, items: dict[str, str], needed: bool) -> list[ft.Control]:
+        done = sum(key in k.learned for key in items)
+        return [
+            _section_head(title, done, len(items), needed),
+            ft.Column([self.line(k, key, text, needed) for key, text in items.items()], spacing=0),
+        ]
+
+    def line(self, k, key: str, text: str, needed: bool) -> ft.Control:
+        on = key in k.learned
+        return ft.Container(
+            ft.Row(
+                [
+                    ft.Icon(
+                        ft.Icons.CHECK_CIRCLE_ROUNDED if on else ft.Icons.CIRCLE_OUTLINED,
+                        size=24,
+                        color=t.XP_GREEN if on else GOAL if needed else "#8D89AB",
+                    ),
+                    ft.Text(text, size=14.5, color="#A9D8BA" if on else t.TEXT, expand=True),
+                ],
+                spacing=12,
+            ),
+            padding=ft.Padding.symmetric(vertical=10),
+            border=ft.Border.only(top=ft.BorderSide(1, ft.Colors.with_opacity(0.08, "#FFFFFF"))),
+            on_click=lambda e: self.tick(k, key),
+        )
+
+    def role_details(self, p: tree.RoleProgress) -> list[ft.Control]:
+        role, is_goal = p.role, p.role is self.role
+
+        def need_row(name: str, level: int) -> ft.Control:
+            done, needed = p.parts[name]
+            ok, k = done == needed, self.skills.get(name)
+            icon = icon_of(k) if k else ft.Icons.VISIBILITY_OFF_ROUNDED
+            return ft.Container(
                 ft.Row(
                     [
-                        t.icon_badge(getattr(ft.Icons, role.icon), GOAL, 44),
+                        ft.Icon(
+                            ft.Icons.CHECK_CIRCLE_ROUNDED if ok else icon,
+                            size=20,
+                            color=t.XP_GREEN if ok else t.TEXT_DIM,
+                        ),
                         ft.Column(
                             [
-                                ft.Text(role.name, size=19, font_family="BodyBold", color=t.TEXT),
-                                t.dim(_role_line(p), 13),
+                                ft.Text(name, size=15, font_family="BodyMedium", color=t.TEXT),
+                                t.dim(tree.LEVEL_NAMES[level] if k else "Hidden", 12),
                             ],
                             spacing=0,
                             expand=True,
                         ),
+                        ft.Text(
+                            f"{done} of {needed}",
+                            size=14,
+                            font_family="BodyBold",
+                            color=t.XP_GREEN if ok else t.TEXT_DIM,
+                        ),
                     ],
                     spacing=12,
                 ),
-                t.bar(p.progress, height=8, colors=["#F59E0B", GOAL], glow=False),
-                *[need_row(n, title) for n, title in ordered],
-                star_row,
-                ft.Row(
-                    [
-                        ft.FilledButton(
-                            "This is your goal" if is_goal else "Make this my goal",
-                            icon=ft.Icons.FLAG_ROUNDED,
-                            disabled=is_goal,
-                            on_click=lambda e: set_goal(app, role),
-                        )
-                    ],
-                    alignment=ft.MainAxisAlignment.END,
-                ),
-            ],
-            spacing=10,
-            tight=True,
+                padding=ft.Padding.symmetric(vertical=7),
+                on_click=(lambda e: self.jump(name)) if k else None,
+            )
+
+        return [
+            _heading(getattr(ft.Icons, role.icon), GOAL, role.name, _role_line(p), t.TEXT_DIM),
+            t.bar(p.progress, height=8, colors=["#F59E0B", GOAL], glow=False),
+            ft.Column(
+                [need_row(n, lv) for n, lv in sorted(role.needs.items(), key=lambda kv: -kv[1])], spacing=0
+            ),
+            ft.Row(
+                [
+                    ft.FilledButton(
+                        "This is your goal" if is_goal else "Make this my goal",
+                        icon=ft.Icons.FLAG_ROUNDED,
+                        disabled=is_goal,
+                        on_click=lambda e: self.set_goal(role),
+                    )
+                ],
+                alignment=ft.MainAxisAlignment.END,
+            ),
+            ft.Container(height=8),
+        ]
+
+    def jump(self, name: str) -> None:
+        """From a job's needs to one of its skills."""
+        if self.sheet_body:
+            self.sheet_name = name
+            self.ui["tree_at"] = name
+            self.redraw()
+            self.app.page.run_task(self.sheet_body.scroll_to, offset=0, duration=0)
+        else:
+            self.select(name)
+
+
+# ---------- small pieces ----------
+
+
+def _role_line(p: tree.RoleProgress) -> str:
+    if p.reached:
+        return "You're ready for this job!"
+    return f"{p.learned} of {p.total} learned"
+
+
+def _stroke(elements: list, width: float, color: str, round_ends: bool = True) -> cv.Path:
+    return cv.Path(
+        elements,
+        paint=ft.Paint(
+            style=ft.PaintingStyle.STROKE,
+            stroke_width=width,
+            stroke_cap=ft.StrokeCap.ROUND if round_ends else ft.StrokeCap.BUTT,
+            color=color,
         ),
     )
+
+
+def _heading(icon, color: str, name: str, line: str, line_color: str) -> ft.Control:
+    return ft.Row(
+        [
+            t.icon_badge(icon, color, 44),
+            ft.Column(
+                [
+                    ft.Text(name, size=20, font_family="BodyBold", color=t.TEXT),
+                    ft.Text(line, size=13, font_family="BodyMedium", color=line_color),
+                ],
+                spacing=0,
+                expand=True,
+            ),
+        ],
+        spacing=12,
+    )
+
+
+def _section_head(title: str, done: int, total: int, needed: bool) -> ft.Control:
+    color = t.XP_GREEN if done == total else GOAL if needed else t.TEXT_DIM
+    return ft.Container(
+        ft.Row(
+            [
+                ft.Text(title, size=15, font_family="BodyBold", color=t.TEXT),
+                ft.Text(f"{done} of {total}", size=14, font_family="BodyBold", color=color),
+            ],
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+        ),
+        padding=ft.Padding.only(top=8),
+    )
+
+
+def _start_here(lists) -> ft.Control:
+    """The "Start with..." line, with its courses as links."""
+    spans, rest = [], lists.start
+    for name, url in lists.links:
+        before, found, after = rest.partition(name)
+        if found:
+            link = ft.TextStyle(color=t.ACCENT_2, decoration=ft.TextDecoration.UNDERLINE)
+            spans += [ft.TextSpan(before), ft.TextSpan(name, link, url=url)]
+            rest = after
+    return ft.Text(spans=[*spans, ft.TextSpan(rest)], size=13, color=t.TEXT_DIM)

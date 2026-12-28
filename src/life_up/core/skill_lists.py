@@ -1,0 +1,473 @@
+"""What completes each skill on the tree: Ayush's checklists, from his handoff doc (v2.3).
+
+Every skill has basics, then the rest, then a finish project (its proof quest,
+see `SkillsService.start_proof`). Something counts only when he can do it
+without help. Focus hours don't complete anything.
+
+A save remembers ticks by key ("b1", "r3"), so rewording a line is safe, but
+never reuse or renumber a key: give a new line the next free one.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class SkillList:
+    about: str
+    start: str  # where to begin learning, may be empty
+    links: tuple[tuple[str, str], ...]  # (name, url)
+    basics: dict[str, str]
+    rest: dict[str, str]
+    project: str  # what the finish project asks for
+
+
+SKILL_LISTS = {
+    "IT Support": SkillList(
+        "Fixing people’s computers, phones and apps, and writing down how you did it. Most of this gets learned at work.",
+        "",
+        (),
+        {
+            "b1": "Fix a slow, frozen or crashing computer, on Windows and on a Mac",
+            "b2": "Fix everyday problems with sign-in, email, printers and video calls",
+            "b3": "Set up a new laptop: updates, work apps, email, Wi-Fi",
+            "b4": "Write a ticket another tech can pick up: the problem, what you tried, what fixed it",
+        },
+        {
+            "r1": "Find the cause by testing one thing at a time, and say how you know it’s the right one",
+            "r2": "Use Task Manager (what’s slowing the computer down), Event Viewer (its error history) and Activity Monitor (Task Manager for Mac)",
+            "r3": "Set up a work phone, and wipe it if it gets lost",
+            "r4": "Tell a broken part from a software problem",
+            "r5": "Remove malware (harmful software), and know when to hand it to the security team",
+            "r6": "Back up someone’s files, then prove you can get them back",
+            "r7": "Run a virtual machine (a second computer inside your computer), so you have a safe place to practice",
+        },
+        "Write five how-to guides with no company details, and have someone follow one without your help",
+    ),
+    "Active Directory": SkillList(
+        "Making logins, resetting passwords, and choosing who can open which files and apps. Active Directory is Microsoft’s system for this, and the online version is called Entra ID.",
+        "Start with Microsoft’s Manage users and groups in Microsoft Entra ID, a 50-minute beginner lesson.",
+        (
+            (
+                "Manage users and groups in Microsoft Entra ID",
+                "https://learn.microsoft.com/en-us/training/modules/manage-users-and-groups-in-aad",
+            ),
+        ),
+        {
+            "b1": "Make a login for a new person, and turn it off the day they leave",
+            "b2": "Reset a password and unlock an account",
+            "b3": "Put people in groups, so they get the apps and folders that group has",
+            "b4": "Turn on MFA (a second step at sign-in, like a code on your phone), and fix it when someone gets a new phone",
+        },
+        {
+            "r1": "Give a group access to a shared folder, then check who can really open it",
+            "r2": "Give people only the access their job needs, admin rights included (called least privilege)",
+            "r3": "Give someone a Microsoft 365 license, so they get email and Office",
+            "r4": "Let people reset their own password (self-service reset)",
+            "r5": "Set a sign-in rule, like “ask for MFA outside the office” (Conditional Access)",
+            "r6": "Connect a work laptop to the company, so company rules apply to it (Microsoft’s tool for this is Intune)",
+            "r7": "Explain how Active Directory in the office and Entra ID online stay in sync",
+            "r8": "Make 20 logins at once from a spreadsheet with PowerShell (typed commands for Windows)",
+        },
+        "Run a practice company’s logins: make 10 test users and 3 groups, turn on MFA, then add and remove one person from a checklist",
+    ),
+    "Computer Networks": SkillList(
+        "How devices reach each other: why Wi-Fi drops, why a site won’t load, what a VPN does.",
+        "Start with Cisco’s Networking Basics, free and about 22 hours.",
+        (("Networking Basics", "https://www.netacad.com/courses/networking-basics?courseLang=en-US"),),
+        {
+            "b1": "Explain an IP address (a device’s address on the network), a router (passes traffic between networks) and DNS (turns a name like google.com into an address)",
+            "b2": "Find out why one computer is offline: check the cable or Wi-Fi, then its address, the router and DNS",
+            "b3": "Use ping (can I reach it?), ipconfig (what’s my address?) and nslookup (is DNS working?)",
+            "b4": "Get someone’s VPN working (a private tunnel into the company’s network)",
+        },
+        {
+            "r1": "Explain what happens when you open a website, from typing the address to seeing the page",
+            "r2": "Explain how a device gets its address by itself (DHCP), and what you see when that fails",
+            "r3": "Know what ports 22, 53, 80, 443 and 3389 are for (a port is a numbered door for one kind of traffic)",
+            "r4": "Look at 192.168.1.0/24 and say which addresses belong to it (subnetting)",
+            "r5": "Keep guest devices apart from company ones on the same network gear (VLANs)",
+            "r6": "Read a firewall rule and say what it lets in",
+            "r7": "Find out if slow internet is weak Wi-Fi, a busy network or the provider",
+            "r8": "Draw a small office network: router, switch, Wi-Fi points, firewall",
+        },
+        "Map and fix a home network: draw yours, break DNS on purpose, fix it, and write down how you found it",
+    ),
+    "Security": SkillList(
+        "Spotting break-ins: reading login records, setting alerts, and writing up what happened.",
+        "Start with Cisco’s Junior Cybersecurity Analyst path, free and about 120 hours.",
+        (
+            (
+                "Junior Cybersecurity Analyst path",
+                "https://www.netacad.com/career-paths/cybersecurity?courseLang=en-US",
+            ),
+        ),
+        {
+            "b1": "Explain phishing, ransomware, stolen passwords and fake sign-in pages in plain words",
+            "b2": "Check a suspicious email without clicking: who really sent it, and where its links go",
+            "b3": "Handle a hacked account: sign it out everywhere, reset the password, check what it did",
+            "b4": "Lock down one computer: updates, disk encryption, MFA, and no admin rights for daily use",
+        },
+        {
+            "r1": "Read sign-in records and pick out the odd ones: wrong country, 3 a.m., fifty failed tries",
+            "r2": "Sort alerts into real, false alarm or needs a closer look, and say why (triage)",
+            "r3": "Work an incident from start to finish: contain it, remove it, get back to normal, write it up",
+            "r4": "Search logs in a SIEM (one place that collects all of a company’s logs), such as Microsoft Sentinel",
+            "r5": "Write an alert rule that would have caught the attack",
+            "r6": "Match what you saw to MITRE ATT&CK (a public list of attackers’ moves)",
+            "r7": "Scan a computer for weak spots, and decide which to fix first",
+            "r8": "Look for an attack that no alert has caught yet (threat hunting)",
+        },
+        "Catch a practice attack: collect logs from a practice machine, get an alert on repeated failed logins, and write a one-page incident report",
+    ),
+    "Software Training": SkillList(
+        "Teaching people to use a program, live or on video, until they can do it alone.",
+        "Start with TechSmith Academy, free lessons on making screen videos.",
+        (("TechSmith Academy", "https://academy.techsmith.com"),),
+        {
+            "b1": "Show one task live in under 5 minutes",
+            "b2": "Write a one-page guide with steps and screenshots",
+            "b3": "Record a short screen video with clear sound",
+            "b4": "Say “I don’t know, I’ll find out,” and then follow up",
+        },
+        {
+            "r1": "Ask people what they get stuck on before you plan a session",
+            "r2": "Plan a 30-minute session: one goal, a demo, practice time, questions",
+            "r3": "Run it for a group, in person and on a call",
+            "r4": "Give people a task to try during the session, and help whoever falls behind",
+            "r5": "Check two weeks later who’s using the tool and who isn’t",
+            "r6": "Fix what didn’t work and run it again",
+            "r7": "Give a customer a demo that starts with their problem and shows only what solves it",
+            "r8": "Teach safe AI use: what never to paste in, and how to check an answer",
+        },
+        "Teach a tool to three people: record a 5-minute demo, run one live session, and have all three do it alone",
+    ),
+    "Shell & Git": SkillList(
+        "Typing commands instead of clicking, and saving every version of your code.",
+        "Start with MIT’s shell lecture, then Version Control and Git from the same course.",
+        (
+            ("shell lecture", "https://missing.csail.mit.edu/2026/course-shell"),
+            ("same course", "https://missing.csail.mit.edu/2026"),
+        ),
+        {
+            "b1": "Get around with six commands: pwd (where am I), ls (what’s here), cd (go there), mkdir (make a folder), cat (show a file), mv (move or rename)",
+            "b2": "Write a tiny program and run it by typing a command",
+            "b3": "Save your work with git add, git commit and git push (Git keeps every version, GitHub keeps a copy online)",
+            "b4": "Run Life Up’s tests with uv run pytest and say what the result means",
+            "b5": "Do the first three from an empty folder, without looking anything up",
+        },
+        {
+            "r1": "Try a change on a branch (a separate copy), then add it with a pull request (a request to merge it in)",
+            "r2": "Fix a merge conflict (two changes to the same line)",
+            "r3": "Undo a bad change and go back to a version that worked",
+            "r4": "Find a word across many files with grep, and feed one command into another with a pipe",
+            "r5": "Write a short script that does a boring job for you",
+            "r6": "Sign in to another computer by typing (SSH), and read its logs",
+        },
+        "Set up the ticket desk repo: create it, write and run hello.py, and push it to GitHub",
+    ),
+    "Python": SkillList(
+        "The main language you’ll write: small programs first, then real apps.",
+        "Start with CS50P, Harvard’s free Python class.",
+        (("CS50P", "https://cs50.harvard.edu/python"),),
+        {
+            "b1": "Write a function (something goes in, an answer comes out)",
+            "b2": "Make a choice with if and else",
+            "b3": "Go through a list with a loop",
+            "b4": "Count and look things up with a dictionary (it pairs a name with a value, like contacts and phone numbers)",
+            "b5": "Read an error, last line first, and fix the bug yourself",
+        },
+        {
+            "r1": "Use a library (code someone already wrote)",
+            "r2": "Catch an error, so the program explains the problem instead of crashing",
+            "r3": "Save data to a JSON file and read it back (JSON is a plain-text way to store data)",
+            "r4": "Write tests (small programs that check your code)",
+            "r5": "Keep data and the functions that use it together in a class",
+            "r6": "Explain four Life Up files out loud: why the streak bonus stops growing (core/rewards.py), how current_streak knows when to stop counting (core/streaks.py), what happens at level 0 (core/levels.py), and where a file goes after it’s imported (health/inbox.py)",
+            "r7": "From a blank file, in 30 minutes: read a list of tickets, count them by category, and test it",
+        },
+        "Ticket desk v1, a terminal app: add, list and close tickets, save them to JSON, and pass 5 tests",
+    ),
+    "CS Basics": SkillList(
+        "Why some code is fast and some is slow, plus the short coding puzzles interviews use.",
+        "Start with weeks 3, 4 and 5 of CS50x, and skip the C homework.",
+        (("CS50x", "https://cs50.harvard.edu/x"),),
+        {
+            "b1": "Explain Big-O (how much slower code gets as the data grows)",
+            "b2": "Explain why finding something in a dictionary is faster than in a list",
+            "b3": "Solve an easy LeetCode puzzle in Python (LeetCode is a practice site for interview puzzles)",
+        },
+        {
+            "r1": "Explain where your data lives while a program runs (memory)",
+            "r2": "Explain a stack, a queue, a tree and a hash table, and one use for each",
+            "r3": "Compare two ways to search and two ways to sort, and say which is faster",
+            "r4": "Solve an easy puzzle while explaining each step out loud",
+        },
+        "Show the CS basics: solve 12 easy puzzles, 3 a week, and explain why a dictionary lookup is fast",
+    ),
+    "SQL": SkillList(
+        "Asking a database questions, like how many tickets were closed last week.",
+        "Start with SQLBolt lessons 1 to 12, then DataLemur’s tutorial.",
+        (
+            ("SQLBolt", "https://sqlbolt.com"),
+            ("DataLemur’s tutorial", "https://datalemur.com/sql-tutorial"),
+        ),
+        {
+            "b1": "Pick the rows and columns you want (SELECT, WHERE)",
+            "b2": "Sort the answer and keep the top few (ORDER BY, LIMIT)",
+            "b3": "Connect two tables (JOIN)",
+            "b4": "Count or add up by group (GROUP BY)",
+        },
+        {
+            "r1": "Keep rows that have no match, and handle blanks (LEFT JOIN, NULL)",
+            "r2": "Rank rows and keep a running total (window functions)",
+            "r3": "Split a long question into named steps (CTEs)",
+            "r4": "Design tables: an ID for every row, and how tables point to each other (keys)",
+            "r5": "Make a table and load data into it",
+            "r6": "Explain two choices in Life Up: why v_quest_progress uses a LEFT JOIN (db/database.py), and why total XP is never stored (db/models.py)",
+            "r7": "Write a JOIN with a GROUP BY from a blank screen",
+        },
+        "Ticket desk v2: move your tickets into SQLite (a small database), then answer three questions in SQL: which category is busiest, how long tickets stay open, and which problems keep coming back",
+    ),
+    "Data Analysis": SkillList(
+        "Cleaning messy data and finding the answer someone needs to make a decision.",
+        "Start with Kaggle’s pandas course, free and about 4 hours.",
+        (("pandas course", "https://www.kaggle.com/learn/pandas"),),
+        {
+            "b1": "Turn a vague question (“are we slow?”) into one data can answer (“how long did tickets stay open last month?”)",
+            "b2": "Clean a messy Excel sheet: blanks, repeats, dates written five ways",
+            "b3": "Answer a question with a pivot table (it groups and totals rows for you)",
+            "b4": "Pull a value from another table with a lookup (VLOOKUP or XLOOKUP)",
+            "b5": "Say when the average misleads and the median (the middle value) is fairer",
+        },
+        {
+            "r1": "Load, filter, group and join tables in Python with pandas (Python’s tool for tables)",
+            "r2": "Decide what to do with missing values and outliers (numbers far from the rest), and write down why",
+            "r3": "Describe how spread out numbers are (range and standard deviation)",
+            "r4": "Check if a difference is real or just luck (a hypothesis test)",
+            "r5": "Explain why two things rising together doesn’t prove one causes the other",
+            "r6": "Check your total against a second source before you share it",
+            "r7": "Write the answer in three sentences for someone who won’t read the numbers",
+        },
+        "Find the story in ticket desk data: clean 500 practice tickets in pandas, answer 3 questions in Excel, and write one page on what to change",
+    ),
+    "Dashboards": SkillList(
+        "Turning numbers into charts a manager can read in a few seconds.",
+        "Start with the lessons on Microsoft’s Power BI Data Analyst page. Tableau counts too.",
+        (
+            (
+                "Power BI Data Analyst page",
+                "https://learn.microsoft.com/en-us/credentials/certifications/data-analyst-associate/",
+            ),
+        ),
+        {
+            "b1": "Ask the reader what they need to decide, and put that number at the top",
+            "b2": "Connect Power BI or Tableau to a spreadsheet or a database",
+            "b3": "Pick the right chart: lines for change over time, bars for comparing",
+            "b4": "Add filters, like date and team",
+        },
+        {
+            "r1": "Clean the data inside the tool before charting it (Power Query in Power BI)",
+            "r2": "Link tables so one filter changes every chart (a data model)",
+            "r3": "Write formulas for totals, percent change, and this month against last month (DAX in Power BI)",
+            "r4": "Let people click a number to see the rows behind it (drillthrough)",
+            "r5": "Make it refresh on a schedule",
+            "r6": "Share it, and control who sees which rows (row-level security)",
+            "r7": "Speed up a slow one by dropping data nobody uses",
+            "r8": "Watch someone use it, then remove what they skip",
+        },
+        "Ticket desk dashboard in Power BI or Tableau: show 3 numbers a manager needs, and have someone else answer a question with it",
+    ),
+    "Business Analysis": SkillList(
+        "Finding out how a team works, what slows it down, and what should be built to fix it.",
+        "Start with Atlassian’s page on user stories.",
+        (("user stories", "https://www.atlassian.com/agile/project-management/user-stories"),),
+        {
+            "b1": "Interview someone about their work, and write down the problem before any fix",
+            "b2": "Draw how a job gets done today, step by step (a process map)",
+            "b3": "Write a user story: who wants something, what they want, and why",
+            "b4": "List the checks that prove it’s done (acceptance criteria)",
+        },
+        {
+            "r1": "List everyone the change touches, and what each of them cares about (stakeholders)",
+            "r2": "Draw how the job should work, and list what’s missing today",
+            "r3": "Show if it’s worth doing: cost, time saved, risk",
+            "r4": "Put requests in order when there isn’t time for all of them",
+            "r5": "Write requirements a developer can build from without calling you",
+            "r6": "Get two people who disagree to sign off on one version",
+            "r7": "Have real users test it before launch",
+            "r8": "Go back a month later and check that it did what it promised",
+        },
+        "Plan one ticket desk feature: interview 2 users, draw the process before and after, and write requirements a developer could build",
+    ),
+    "Data Pipelines": SkillList(
+        "Moving data to where people need it, on a schedule, and catching bad rows on the way.",
+        "Start with Data Engineering Zoomcamp, a free 12-week course that expects Python and SQL first.",
+        (("Data Engineering Zoomcamp", "https://datatalks.club/courses/de-zoomcamp"),),
+        {
+            "b1": "Pull data from a file or an API (a door into another program) with Python, and load it into a table",
+            "b2": "Explain the three steps: get it, clean it, store it (called ETL)",
+            "b3": "Run it twice without doubling the rows",
+            "b4": "Make it run every night by itself",
+        },
+        {
+            "r1": "Load only what changed since last time (incremental loading)",
+            "r2": "Put the steps in order and rerun only the one that failed, with a tool like Airflow (orchestration)",
+            "r3": "Load data into a warehouse (a database built for big questions), like BigQuery or Snowflake",
+            "r4": "Split a big table by date, so questions run faster and cost less (partitioning)",
+            "r5": "Lay out tables for big questions: one for what happened, smaller ones for who, what and when (data modeling)",
+            "r6": "Turn raw tables into clean ones with dbt (a tool that runs and tests SQL)",
+            "r7": "Catch missing IDs, repeats and totals that don’t match",
+            "r8": "Get a message when a run fails or the data is late",
+            "r9": "Explain what Spark is for (data too big for one computer) and what Kafka is for (data that never stops arriving)",
+        },
+        "Nightly ticket pipeline: load tickets into a warehouse every night, catch bad rows automatically, and rebuild the tables with dbt",
+    ),
+    "APIs": SkillList(
+        "How programs talk to each other, like an app asking a server for today’s tickets.",
+        "Start with the tutorial for FastAPI, a Python tool for building APIs.",
+        (("FastAPI", "https://fastapi.tiangolo.com/tutorial"),),
+        {
+            "b1": "Explain a request, a response and a status code (200 is fine, 404 is not found, 500 means the server broke)",
+            "b2": "Call a free public API from Python and print what comes back",
+            "b3": "Build one address that your own API answers (an endpoint)",
+        },
+        {
+            "r1": "Create, list and update tickets over the web",
+            "r2": "Keep the data in Postgres (a database made for many users at once)",
+            "r3": "Send bad input on purpose, and get a clear message back",
+            "r4": "Keep logs (a record of what happened), so you can find what broke",
+            "r5": "Ask for a key before answering, and keep passwords out of the code",
+            "r6": "Have your app message Slack when a ticket is urgent",
+            "r7": "Write a README (setup instructions) a stranger can follow, and record a 2-minute demo",
+            "r8": "Explain what Life Up does when a workout comes in with no name (health/json_feed.py)",
+            "r9": "Draw what happens between pressing Submit and the ticket landing in the database, then talk through it for three minutes",
+        },
+        "Ticket desk v3, a web API: it works over the web, sends the Slack alert, and passes 15 tests",
+    ),
+    "Web Apps": SkillList(
+        "Building the pages people see and click in a browser.",
+        "Start with MDN’s free Core modules.",
+        (("Core modules", "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core"),),
+        {
+            "b1": "Build a page with HTML (what’s on it) and CSS (how it looks)",
+            "b2": "Make it work on a phone and a laptop (responsive design)",
+            "b3": "Make a button do something with JavaScript (the language browsers run)",
+            "b4": "Build a form that checks what people type before sending it",
+        },
+        {
+            "r1": "Load data from an API and show it, with a message while it loads and when it fails",
+            "r2": "Build the page from reusable pieces with React (a popular JavaScript tool)",
+            "r3": "Write it in TypeScript (JavaScript that catches mix-ups before the page runs)",
+            "r4": "Let people sign in and see only their own things",
+            "r5": "Make it work with only a keyboard and with a screen reader (accessibility)",
+            "r6": "Find a bug with the browser’s developer tools",
+            "r7": "Write a test that clicks through the page for you",
+        },
+        "Ticket desk web page: build it in React, connect it to your API, and make it work on a phone",
+    ),
+    "Cloud": SkillList(
+        "Putting your app on rented computers online, so anyone can open it.",
+        "Start with “Get started with Docker containers” on Docker Learn.",
+        (("Docker Learn", "https://docs.docker.com/learn/"),),
+        {
+            "b1": "Pack your app with Docker (the app plus everything it needs, so it runs the same anywhere)",
+            "b2": "Have GitHub run your tests every time you push code, and watch it catch one you broke on purpose (GitHub Actions)",
+            "b3": "Set a $10 budget alert in AWS (Amazon’s cloud) before you turn anything on",
+            "b4": "Put your app online, and delete the service when you’re not showing it",
+            "b5": "Find the logs when something breaks",
+        },
+        {
+            "r1": "Look after a Linux computer: sign in, restart a program, check disk and memory",
+            "r2": "Set up servers from a file instead of clicking (Terraform)",
+            "r3": "Choose what the internet can reach and what stays private",
+            "r4": "Give each person and app only the access it needs (IAM)",
+            "r5": "Back up a database, then prove it works by restoring it",
+            "r6": "Get an alert when the app is down or slow",
+            "r7": "Go back to the last good version after a bad release",
+            "r8": "Explain what Kubernetes does (runs many packed apps and restarts the broken ones)",
+        },
+        "Ticket desk goes live: it runs at a public link, and a broken test stops a bad version from going out",
+    ),
+    "AI Apps": SkillList(
+        "Building tools on top of AI models, like a helper that answers from your own files.",
+        "Start with Building with the Claude API or Hugging Face’s AI Agents Course, both free. The basics need no code, so AI Adoption Specialist can take them straight from the IT side.",
+        (
+            ("Building with the Claude API", "https://academy.claude.com"),
+            ("AI Agents Course", "https://huggingface.co/learn/agents-course"),
+        ),
+        {
+            "b1": "Write a prompt that gets a useful answer, and fix it when it doesn’t",
+            "b2": "Explain tokens (the chunks of text you pay for)",
+            "b3": "Check an AI answer before using it, and explain how it can sound sure and still be wrong",
+            "b4": "Explain RAG (the AI looks things up in your documents first), agents (the AI picks an action) and evals (tests for AI answers)",
+            "b5": "Know what never to paste in: customer data, passwords, company secrets",
+        },
+        {
+            "r1": "Call an AI model from Python and get clean JSON back",
+            "r2": "Handle cost, slow answers and failures: a retry, a time limit and a cost log",
+            "r3": "Answer from 20 help articles and show the source (RAG)",
+            "r4": "Let the AI look things up by itself, with a person approving every change (an agent)",
+            "r5": "Connect it to another system with MCP (the standard way to plug AI into tools)",
+            "r6": "Write 50 real questions with right answers, and score every change against them (evals)",
+            "r7": "Show the score before and after a change, and say what caused it",
+        },
+        "Ticket desk v4, an AI helper: it sorts tickets, drafts replies with a source, waits for a person’s approval, and gets scored on 50 real questions with one command",
+    ),
+    "ML Basics": SkillList(
+        "How a model learns from examples, and training a small one yourself.",
+        "Start with Google’s Machine Learning Crash Course.",
+        (("Machine Learning Crash Course", "https://developers.google.com/machine-learning/crash-course"),),
+        {
+            "b1": "Explain training: show a model examples with answers, then test it on ones it hasn’t seen",
+            "b2": "Tell guessing a number (regression) from guessing a category (classification)",
+            "b3": "Explain overfitting (it memorized the examples and fails on new ones), and how to catch it",
+            "b4": "Read a model’s score: how much of what it flagged was right (precision), and how much it found of what it should have (recall)",
+            "b5": "Explain embeddings (text turned into numbers, so similar things sit close together)",
+        },
+        {
+            "r1": "Clean numbers and categories before training",
+            "r2": "Train a small model with scikit-learn (a Python tool for this), and score it on new data",
+            "r3": "Compare it with a simple guess, like always picking the most common answer (a baseline)",
+            "r4": "Explain what a neural network is, then train a tiny one in PyTorch (a tool for bigger models)",
+            "r5": "Explain how the models behind chatbots are made: trained on huge amounts of text, then tuned",
+            "r6": "Check if it does worse for some groups of people (fairness)",
+            "r7": "Say what can go wrong after launch, like the data changing",
+        },
+        "Train a ticket sorter: split tickets into training and test sets, train it with scikit-learn, and compare it with the AI helper",
+    ),
+    "Customer Work": SkillList(
+        "Sitting with a real user, finding what slows them down, and proving your fix helped.",
+        "",
+        (),
+        {
+            "b1": "Ask three people who answer customer questions what they get asked most, and how much time it takes",
+            "b2": "Write the problem on one page: who it hurts, how often, and the one number you’ll move",
+            "b3": "Stay calm with an upset customer, ask questions, and don’t promise what you can’t do",
+        },
+        {
+            "r1": "Get permission before you use any company’s data",
+            "r2": "Ship the smallest useful version within two weeks",
+            "r3": "Watch someone use it without helping them, then fix what breaks",
+            "r4": "Measure your number before and after",
+            "r5": "Write the story: the problem, what you built, the number before and after, and what you’d do next",
+        },
+        "Get a real user for ticket desk: someone else used it in the last 7 days, and you have a before-and-after number",
+    ),
+    "Interviewing": SkillList(
+        "Practicing coding, design and story questions out loud. It isn’t on a branch, because every job needs it.",
+        "",
+        (),
+        {
+            "b1": "Tell six true work stories out loud, and say “I” instead of “we”",
+            "b2": "Walk through one project in two minutes: the problem, what you built, what changed",
+            "b3": "Say “I don’t know yet, here’s how I’ll find out”",
+        },
+        {
+            "r1": "Solve an easy or medium LeetCode puzzle live in Python, talking as you go (practice 2 a week)",
+            "r2": "Draw ticket desk, then explain what breaks with 100 times the tickets (system design)",
+            "r3": "Split a messy customer problem into parts, out loud (practice one a week, with Claude as the customer)",
+            "r4": "Play out a customer call: stay calm, ask questions, don’t overpromise",
+        },
+        "Pass two mock interviews in a row without freezing",
+    ),
+}

@@ -3,7 +3,7 @@
 > Living document. Updated at the end of any session where the design changes,
 > after Ayush has been told what changed. See the Changelog at the bottom.
 >
-> Status: **v2.1**. Playable on the Mac and on a real iPhone. v1.3 added character stats, mastery, the Focus timer and the Hero tab; v1.4 added a real gym log; v1.5 restyles the Home hero card as a game HUD; v1.6 lines hero evolutions up with rank-ups and splits Fitness into Workouts/PT pages; v1.7 adds Ayush's training plan; v1.8 tidies the Todos tab and live workout (progressive disclosure); v1.9 adds the sunflower, sun lamp and music to Focus; v2.0 adds skill levels fed by Focus time; v2.1 turns the skills into a tree that leads to job roles. Hero art style: Korean manhwa.
+> Status: **v2.3**. Playable on the Mac and on a real iPhone. v1.3 added character stats, mastery, the Focus timer and the Hero tab; v1.4 added a real gym log; v1.5 restyles the Home hero card as a game HUD; v1.6 lines hero evolutions up with rank-ups and splits Fitness into Workouts/PT pages; v1.7 adds Ayush's training plan; v1.8 tidies the Todos tab and live workout (progressive disclosure); v1.9 adds the sunflower, sun lamp and music to Focus; v2.0 adds skill levels fed by Focus time; v2.1 turns the skills into a tree that leads to job roles; v2.2 swaps typing in the gym log for scroll wheels; v2.3 redraws the tree as rings, each with a checklist of what to learn. Hero art style: Korean manhwa.
 > Items marked **(guess)** are Claude's proposals, not agreed yet.
 
 ---
@@ -28,7 +28,7 @@
 | **Quests** | Slim folded quest cards (name, difficulty, steps, reward, thin progress bar). Tap to open its steps and a ghost "Add a step" row; Abandon / Finish early hide in a ⋯ menu. Ready quests show CLAIM even when folded. New quest = ghost row (name + E/M/H). Completed quests fold into one line (v1.8). |
 | **Todos** | Standalone one-off todos and daily todos. Quest steps show only on the Quests tab (v1.8). Adding is tucked away: a faint "ghost" row at the bottom of each list turns into a slim input with E / M / H difficulty dots when tapped. "Show done" is an eye icon. **Swipe a row left** (like iPhone Mail) for **Archive** (put away, keeps XP and history) and **Delete** (a mistake: removed and its XP taken back; for a daily only today's XP). |
 | **Fitness** (v1.0, was "Health") | Week summary tiles, **Routines** and **Progress** cards (v1.4, section 7.1), a month calendar (cardio days blue, lifting days red, both = split tile, PT = green dot), the selected day's workouts with a quick-add form, a PT log with one-tap favourites, 14-day calories chart (active inside total), weight line chart, and the Apple Health sync card. See section 7. |
-| **Hero** (v1.3, was "Stats") | Stat sheet (STR, END, INT, DIS) with each stat's mastery title and progress to the next tier, milestone badges, then the old totals, XP chart and XP log. See section 4.6. A card at the top opens the **Skills** page (v2.0, section 4.8), a tree of skills and job roles since v2.1 (section 4.9). |
+| **Hero** (v1.3, was "Stats") | Stat sheet (STR, END, INT, DIS) with each stat's mastery title and progress to the next tier, milestone badges, then the old totals, XP chart and XP log. See section 4.6. A card at the top opens the **Skills** page (v2.0, section 4.8), a tree of skills and jobs with checklists (v2.3, section 4.9). |
 | **Focus** (v1.3) | Full-screen Pomodoro timer, opened from the ⚡ Focus button on Home. See section 4.7. |
 | **Settings** | Health sync setup, XP tuning, theme, data export/backup. |
 
@@ -223,21 +223,25 @@ Beginner to Master split into I, II and III. The hours follow the study plan's s
 
 - **Proof star (decided 2026-12-26):** Advanced and above also need the skill's proof project. It becomes a normal quest when you tap **Start quest** on the Skills page; ticking every step and claiming it earns the star. "Finish early" gives the quest's XP but no star. One star covers all higher titles. Switch: `PROOF_FROM` in `core/skills.py` (`None` = hours alone).
 - **Study plan skills**, loaded once per save from `core/study_plan.py`: Shell & Git, Python, SQL, CS Basics, APIs, Cloud, AI Apps, Customer Work, Interviewing. All start at 0 hours. The proof projects are versions of one project, "ticket desk".
-- **Skills list** (the second button at the top of the Skills page since v2.1): cards for skills you've started, slim rows under "Up next" for the rest. Tap one for its topics, proof project and Hide.
+- **Skills list** (the second button at the top of the Skills page since v2.1): cards for skills you've started, slim rows under "Up next" for the rest. Tap one for its checklist, proof project and Hide.
 - **Not doing:** locks and perks. The tree in section 4.9 is a map, not a gate.
 
-### 4.9 Skill tree and job roles (v2.1)
+### 4.9 Skill tree and jobs (v2.1, redrawn in v2.3)
 
-Source: Ayush's handoff doc "Life Up skill tree handoff" (2026-12-28). Data and rules live in `core/skill_tree.py`, the drawing in `ui/skill_tree.py`.
+Source: Ayush's handoff doc "Life Up skill tree handoff" (2026-12-28). The checklists live in `core/skill_lists.py`, the rules and positions in `core/skill_tree.py`, the drawing in `ui/skill_tree.py`. Ayush picked this ring tree out of three designs (the others were a star map and a roadmap).
 
-- **20 skills, 11 roles.** The nine study plan skills stay, with 11 new ones: IT Support, Networking, Accounts & Access, Security, Training & Demos, Data Analysis, Dashboards, Business Analysis, Data Pipelines, Web Apps, ML Basics. They branch up to 11 job roles, Forward Deployed Engineer at the top. The new skills load once per save (flag `skill_tree_v1`).
-- **Nothing is locked.** Any skill can be picked in Focus at any time. Dim only means "not started".
-- **One goal role** (starts as Forward Deployed Engineer, setting `goal_role`). Its skills and branch light up gold. Changing the goal never costs hours.
-- **Role progress** = hours in each needed skill, capped at that skill's target, divided by the role's total. A role is reached when every skill has its title and the last skill on its branch has its proof star. Reaching one plays a "ROLE REACHED!" burst.
-- **Interviewing** sits beside the tree, always lit, because every role uses it.
-- **Screen:** opens on the goal role; drag and pinch to look around, the corner button shows the whole tree. Tap a skill for its card, or a role for its checklist and "Make this my goal".
-- **Focus wheel order:** skills you've started, then the goal role's, then the rest.
-- **Day job (guess):** a switch on IT Support counts the day job as 25 hours, once, with no XP. Off until Ayush turns it on.
+- **20 skills, 11 jobs.** The nine study plan skills plus IT Support, Computer Networks, Active Directory, Security, Software Training, Data Analysis, Dashboards, Business Analysis, Data Pipelines, Web Apps and ML Basics. They grow from the ground up to 11 jobs, Forward Deployed Engineer at the top. Three were renamed in v2.3 (from Networking, Accounts & Access, Training & Demos); saves are updated once (flag `skill_names_v2`).
+- **Each skill has a checklist:** Basics, The rest, and one Finish project. Tick a line only when you can do it without help. The Finish project can't be ticked; it is the proof star from section 4.8, earned through its quest.
+- **Rings:** one slice per line of the checklist. Green = learned, gold = your goal job needs it, gray = extra. The number in the middle is how many are learned; a star means the Finish project is done.
+- **What a job needs:** a level for each skill: Basics, Whole list, or Complete (whole list plus the Finish project). Every job needs at least the Interviewing basics.
+- **Job progress** = lines learned out of the lines that job needs (for example "5 of 77"). **Hours no longer count here**; they only drive the titles in section 4.8. Learning everything plays a "JOB READY!" burst.
+- **No XP for ticks (guess):** they are self-reported, so XP stays with Focus, quests and todos.
+- **Nothing is locked.** Any skill can be ticked or picked in Focus at any time.
+- **One goal job** (starts as Forward Deployed Engineer, setting `goal_role`). Its branch lights up gold. Changing it never costs progress.
+- **Interviewing** sits beside the tree because every job uses it.
+- **Screen:** drag and pinch to look around, the corner button shows the whole tree. Tap a ring for its checklist, or a job for what it needs and "Make this my goal". The checklist is a side panel on the Mac and a sheet from the bottom on the phone.
+- **Focus wheel order:** skills you've started, then the goal job's, then the rest.
+- **Day job (guess):** a switch on IT Support counts the day job as 25 hours, once, with no XP. It changes the title only, not the checklist. Off until Ayush turns it on.
 
 ---
 
@@ -277,6 +281,7 @@ Skill       id, name (unique), icon, topics, position, created_at, archived_at? 
 SkillEvent  id, skill_id, focus_id (unique), minutes, day                             (v2.0, one row per session)
 SkillQuest  quest_id (PK), skill_id                                                   (v2.0, a skill's proof project)
 SkillCredit skill_id (PK), minutes, note, created_at                                  (v2.1, hours from outside the app)
+SkillCheck  skill_id + item (PK), learned_at                                           (v2.3, one row per ticked checklist line)
 ```
 
 - **v1.0:** `HealthSample` was replaced by the four fitness tables above. One row per real thing is easier to query (and to chart in Tableau) than one generic sample table. `kind` is guessed from the activity name (run/walk/cycle → cardio, strength/lift → lifting), and the user can pick it for manual workouts.
@@ -324,8 +329,12 @@ All readers produce the same `HealthBatch` (workouts, energy, weights), and `Fit
 
 - **Exercises:** starter list Bicep Curls, Chest Press, Matrix Leg Curl, Tricep Machine, Lat Pulldown, plus your own (typed in the routine editor, no duplicates).
 - **Routines:** a saved plan, e.g. *Push day* = Chest Press 3×8, Tricep Machine 3×12. Made once, edited any time, **Start** at the gym.
-- **Live workout screen** (full screen, tabs hidden): each exercise shows its target and **what you did last time**; sets come pre-filled with last time's weight (or the hint). Tap ✓ per set; a **90 s rest timer** starts after each ✓. "Add set" for extras. **Finish** saves only ticked sets. v1.8 layout: a compact set table (SET · LAST · LB · REPS · ✓) per exercise, ticked sets turn green, a per-exercise counter and an overall "x of y sets" bar; timed moves (name tagged `(min)` / `(sec)`) log only the time, with no lb box and no +5 lb hint. Closing with ticked sets asks "Discard?" once.
-- **Overload hint:** if every set last time hit the target reps, suggest **+5 lb** ("Try 140 lb").
+- **Live workout screen** (full screen, tabs hidden): each exercise shows its target and **what you did last time**; sets come pre-filled (see "Starting weights" below). Tap ✓ per set; a **90 s rest timer** starts after each ✓. "Add set" for extras. **Finish** saves only ticked sets. v1.8 layout: a compact set table (SET · LAST · LB · REPS · ✓) per exercise, ticked sets turn green, a per-exercise counter and an overall "x of y sets" bar; timed moves (name tagged `(min)` / `(sec)`) log only the time, with no lb box and no +5 lb hint. Closing with ticked sets asks "Discard?" once.
+- **Overload hint:** if every set last time hit the target reps, suggest **+5 lb**. Since v2.2 this is only the green tag next to the exercise name; it no longer fills the boxes.
+- **Scroll wheels instead of typing (v2.2):** tap a number and its box grows into a small wheel right where it is (no pop-up). Tap anywhere else, another box or ✓ and it shrinks back; only one is open at a time. Used for weight, reps and time while logging, and for sets, reps and time in the routine editor. Seconds open as two wheels, minutes and seconds (90 shows as 1:30). You tap before scrolling so that swiping the page can't change a weight. Press and hold a box to type a number that isn't on the wheel.
+  - Weight wheel: every 1 lb up to 30, then 2.5 lb steps up to 600 **(guess)**. An odd weight you already use is slotted in.
+  - Changing a set's weight also changes the later unticked sets that had the same weight **(guess)**.
+- **Starting weights (v2.2):** the weight box is never empty. Each set opens on the weight you used for that set last time. The first time, it opens on a light beginner weight for that exercise, e.g. Barbell Bench Press 45, Lat Pulldown 50, DB Curl 15, Cable Lateral Raise 5; bodyweight moves open at 0. Custom exercises are matched by words in the name, else 10 lb. The numbers are Claude's estimates **(guess)** and live in `STARTER_WEIGHTS` in `core/lifting.py`. Reps and times still open on the routine's target.
 - **Saved as** a normal lifting `Workout` (calendar, training XP and STR keep working) plus one `set_logs` row per set (weight_lb, reps). Tables: `exercises`, `routines`, `routine_items`, `set_logs` (new tables only, no changes to old ones).
 - **Progress card:** pick an exercise, see a chart of **top weight** (red) and **estimated 1RM** (green, Epley: weight × (1 + reps ÷ 30)) per session, plus "last time".
 - **PRs:** beating your best estimated 1RM on an exercise (not the first time) = a PR toast and **+10 XP** per exercise (max +30 per workout, XP source `pr`). Deleting the workout removes its sets and PR XP.
@@ -433,7 +442,8 @@ These would teach prompt design, structured outputs (JSON), API key handling, an
 | 13 | Sync Mac and iPhone saves | **Open:** each device has its own SQLite file for now. Options later: iCloud file sync, export/import, or a small backend |
 | 14 | iPhone approach | **Decided (v1.1):** one Python/Flet app on both, HealthKit through a Flet extension (not a Swift companion or a rewrite) |
 | 15 | Skill levels | **Decided (v2.0):** Focus hours, scroll wheel, INT unchanged, proof star needed from Advanced up |
-| 16 | Skill tree | **Decided (v2.1):** built from the handoff doc, no locks or perks. **Open:** first goal role (now Forward Deployed Engineer) and whether the day job counts (now a switch, off) |
+| 16 | Skill tree | **Decided (v2.3):** ring tree, checklists from the handoff doc, job progress by lines learned and not hours, no locks or perks. **Open:** first goal role (now Forward Deployed Engineer) and whether the day job counts (now a switch, off) |
+| 17 | Gym log input | **Decided (v2.2):** wheel inside the number box (a bottom sheet was tried and rejected), last-used weight first, beginner weight the first time. **Open:** the beginner numbers, and whether PT, manual workout, calorie and body weight boxes get wheels too |
 | 11 | Character art source | **Decided style:** Korean manhwa, original character. **Now:** Python-drawn art; AI-generated art can replace it (prompts in `docs/hero_art_prompts.md`) |
 
 ---
@@ -533,3 +543,5 @@ Questions you could be asked about a project like this:
 | 2026-12-19 | v1.9 | Focus: a sunflower that grows every session and blooms on the 4th, a wandering sun lamp, soft original music with a mute button (section 4.7). |
 | 2026-12-26 | v2.0 | Skill levels (new section 4.8): scroll wheel on the Focus screen, Skills page opened from Hero, titles Novice to Grandmaster by Focus hours, proof projects that earn a star, Ayush's 9 study plan skills. New tables Skill, SkillEvent, SkillQuest and view `v_skill_weeks`. The Focus label box is replaced by the wheel. |
 | 2026-12-28 | v2.1 | Skill tree (new section 4.9): 11 more skills, 11 job roles, one goal role with progress, tree and list views, Focus wheel puts started and goal skills first, optional day job hours on IT Support. New table SkillCredit. |
+| 2026-12-28 | v2.2 | Gym log (section 7.1): number boxes turn into scroll wheels in place, in the live workout and the routine editor. Weights open on what you used last time, or a beginner weight the first time. The +5 lb hint is now only a tag and no longer fills the boxes. |
+| 2026-12-28 | v2.3 | Skill tree redrawn as rings (section 4.9). Each skill has a checklist from the handoff doc, job progress counts lines learned instead of hours, three skills renamed, "ROLE REACHED!" is now "JOB READY!". New table SkillCheck. |

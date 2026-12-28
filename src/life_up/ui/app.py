@@ -251,7 +251,7 @@ class LifeUpApp:
         reached = [n for n, p in roles_for(skills).items() if p.reached and not was[n].reached]
         if reached:  # a job role on the skill tree lit up: bigger than a title
             lines = [*reached, f"{new.name}: {new.level.name}"]
-            headline, color = "ROLE REACHED!", t.GOLD
+            headline, color = "JOB READY!", t.GOLD
         elif new.level.tier > old.level.tier:
             lines = [f"{new.name}: {new.level.name}"]
             if got_star:
@@ -269,6 +269,12 @@ class LifeUpApp:
             await burst(self.page, headline, lines, color)
 
         self.page.run_task(show)
+
+    def check_roles(self, was: dict) -> None:
+        """Celebrate if a job on the skill tree was just reached. `was` is `skills.roles()` from before."""
+        reached = [n for n, p in self.game.skills.roles().items() if p.reached and not was[n].reached]
+        if reached:
+            self.page.run_task(burst, self.page, "JOB READY!", reached, t.GOLD)
 
     def after_xp_change(self, before: PlayerStatus) -> None:
         self.check_mastery()
