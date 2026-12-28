@@ -1,8 +1,9 @@
 """Gym log UI (v1.4): the routine editor and the full-screen live workout.
 
 Live workout: each exercise shows what you did last time and the +5 lb hint,
-sets come pre-filled, you tick ✓ per set, a rest timer runs between sets, and
-Finish saves only the ticked sets (as a lifting workout + its sets).
+sets come pre-filled, a tap on a number turns its box into a scroll wheel (v2.2),
+you tick ✓ per set, a rest timer runs between sets, and Finish saves only the
+ticked sets (as a lifting workout + its sets).
 """
 
 import asyncio
@@ -12,6 +13,7 @@ import flet as ft
 
 from life_up.core import lifting as rules
 from life_up.ui import theme as t
+from life_up.ui import wheel
 
 # ---------- routine editor ----------
 
@@ -24,9 +26,13 @@ def open_routine_editor(app, routine=None) -> None:
         spacing=14 if app.mobile else 8, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH
     )
     new_ex = t.text_field("New exercise, e.g. Hip Thrust", expand=True)
+    wheels = wheel.WheelGroup(app.page)
+
+    names: dict[str, str] = {}  # exercise id (as the dropdown's key) -> name
 
     def exercise_options():
-        return [ft.DropdownOption(key=str(i), text=n) for i, n in lifting.exercises()]
+        names.update({str(i): n for i, n in lifting.exercises()})
+        return [ft.DropdownOption(key=key, text=n) for key, n in names.items()]
 
     def add_row(ex_id=None, sets=3, reps=10):
         options = exercise_options()
@@ -38,8 +44,24 @@ def open_routine_editor(app, routine=None) -> None:
             border_radius=12,
             border_color=t.GLASS_BORDER,
         )
-        n_sets = t.text_field("Sets", value=str(sets), width=70, input_filter=ft.NumbersOnlyInputFilter())
-        n_reps = t.text_field("Reps", value=str(reps), width=70, input_filter=ft.NumbersOnlyInputFilter())
+        n_sets = wheel.NumberBox(
+            wheels, sets, lambda v: rules.count_choices(1, 10, int(v)), on_change=lambda v: None
+        )
+        reps_box = ft.Row(spacing=6, tight=True)  # the reps (or time) box and its unit
+
+        def show_reps(_e=None):
+            """Reps, or the time if the picked exercise is timed. Rebuilt when you pick another one."""
+            wheels.close(update=False)
+            unit = rules.timed_unit(names.get(pick.value, ""))
+            value = reps_box.data.value if reps_box.data else reps
+            reps_box.data = wheel.NumberBox(
+                wheels, value, wheel.amount_choices(unit), on_change=lambda v: None, unit=unit
+            )
+            unit_label = ft.Container(t.dim(unit or "reps", 12), width=26)
+            reps_box.controls = [reps_box.data.control, unit_label]
+            app.page.update()
+
+        pick.on_select = show_reps
         remove = ft.IconButton(
             ft.Icons.REMOVE_CIRCLE_OUTLINE_ROUNDED,
             icon_color=t.TEXT_DIM,
@@ -48,14 +70,15 @@ def open_routine_editor(app, routine=None) -> None:
         )
         if app.mobile:  # phone: exercise on its own line, then sets / reps
             row = ft.Column(
-                [pick, ft.Row([n_sets, ft.Text("×", color=t.TEXT_DIM), n_reps, remove], spacing=6)],
+                [pick, ft.Row([n_sets.control, ft.Text("×", color=t.TEXT_DIM), reps_box, remove], spacing=6)],
                 spacing=6,
                 horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             )
         else:
-            row = ft.Row([pick, n_sets, n_reps, remove], spacing=6)
-        row.data = (pick, n_sets, n_reps)
+            row = ft.Row([pick, n_sets.control, ft.Text("×", color=t.TEXT_DIM), reps_box, remove], spacing=6)
+        row.data = (pick, n_sets, reps_box)
         rows.controls.append(row)
+        show_reps()
 
     for item in routine.items if routine else []:
         add_row(item.exercise_id, item.sets, item.reps)
@@ -77,9 +100,9 @@ def open_routine_editor(app, routine=None) -> None:
     def save(_e=None):
         items = []
         for r in rows.controls:
-            pick, n_sets, n_reps = r.data
+            pick, n_sets, reps_box = r.data
             if pick.value:
-                items.append((int(pick.value), int(n_sets.value or 3), int(n_reps.value or 10)))
+                items.append((int(pick.value), int(n_sets.value), int(reps_box.data.value)))
         if not (name.value or "").strip() or not items:
             app.toast("Give it a name and at least one exercise", t.LOSS_RED, ft.Icons.ERROR_OUTLINE_ROUNDED)
             return
@@ -103,24 +126,27 @@ def open_routine_editor(app, routine=None) -> None:
             title=ft.Text("Edit routine" if routine else "New routine", font_family="Display"),
             bgcolor="#16132A",
             content=ft.Container(
-                ft.Column(
-                    [
-                        name,
-                        t.label("Exercises · sets · reps"),
-                        rows,
-                        ft.TextButton(
-                            "Add exercise",
-                            icon=ft.Icons.ADD_ROUNDED,
-                            on_click=lambda e: (add_row(), app.page.update()),
-                        ),
-                        ft.Row([new_ex, t.add_button(create_exercise)], spacing=8),
-                    ],
-                    spacing=10,
-                    tight=True,
-                    scroll=ft.ScrollMode.AUTO,
-                    horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                ft.GestureDetector(
+                    ft.Column(
+                        [
+                            name,
+                            t.label("Exercises · sets · reps"),
+                            rows,
+                            ft.TextButton(
+                                "Add exercise",
+                                icon=ft.Icons.ADD_ROUNDED,
+                                on_click=lambda e: (add_row(), app.page.update()),
+                            ),
+                            ft.Row([new_ex, t.add_button(create_exercise)], spacing=8),
+                        ],
+                        spacing=10,
+                        tight=True,
+                        scroll=ft.ScrollMode.AUTO,
+                        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                    ),
+                    on_tap=wheels.close,
                 ),
-                width=None if app.mobile else 460,
+                width=None if app.mobile else 520,
             ),
             actions=actions,
         )
@@ -135,29 +161,6 @@ W_SET, W_PREV, W_NUM, W_CHECK = 34, 72, 64, 40
 DONE_TINT = ft.Colors.with_opacity(0.10, t.XP_GREEN)
 
 
-def _num_field(value, hint: str, decimals: bool) -> ft.TextField:
-    """A small centred number box, like a cell in a spreadsheet."""
-    return ft.TextField(
-        value=value,
-        hint_text=hint,
-        width=W_NUM,
-        height=36,
-        dense=True,
-        text_size=15,
-        text_align=ft.TextAlign.CENTER,
-        text_style=ft.TextStyle(font_family="BodyBold", color=t.TEXT),
-        hint_style=ft.TextStyle(color=ft.Colors.with_opacity(0.5, t.TEXT_DIM), size=13),
-        content_padding=ft.Padding.symmetric(horizontal=4, vertical=8),
-        border_radius=10,
-        filled=True,
-        fill_color=ft.Colors.with_opacity(0.06, "#FFFFFF"),
-        border_color=ft.Colors.TRANSPARENT,
-        focused_border_color=t.ACCENT,
-        keyboard_type=ft.KeyboardType.NUMBER,
-        input_filter=ft.InputFilter(r"^[0-9]*\.?[0-9]*$") if decimals else ft.NumbersOnlyInputFilter(),
-    )
-
-
 def _cell(content: ft.Control, width: int) -> ft.Container:
     return ft.Container(content, width=width, alignment=ft.Alignment.CENTER)
 
@@ -165,12 +168,24 @@ def _cell(content: ft.Control, width: int) -> ft.Container:
 class SetRow:
     """One line of the set table: set no · last time · lb · reps (or time) · ✓."""
 
-    def __init__(self, block, set_no: int, weight: float | None, reps: int, prev: tuple[float, int] | None):
+    def __init__(self, block, set_no: int, weight: float, reps: int, prev: tuple[float, int] | None):
         self.block = block
         self.set_no = set_no
         timed = block.unit is not None
-        self.weight = None if timed else _num_field(f"{weight:g}" if weight else None, "lb", True)
-        self.reps = _num_field(str(reps), block.unit or "reps", False)
+        wheels = block.screen.wheels
+        self.weight_box = None
+        if not timed:
+            self.weight_box = wheel.NumberBox(
+                wheels,
+                weight,
+                rules.weight_choices,
+                self._weight_changed,
+                width=W_NUM,
+            )
+        self.reps_box = wheel.NumberBox(
+            wheels, reps, wheel.amount_choices(block.unit), lambda v: None, unit=block.unit, width=W_NUM
+        )
+        self.shown_weight = self.weight
         if prev is None:
             prev_text = "—"
         elif timed:
@@ -194,9 +209,9 @@ class SetRow:
             _cell(ft.Text(prev_text, size=12, color=ft.Colors.with_opacity(0.7, t.TEXT_DIM)), W_PREV),
             ft.Container(expand=True),
         ]
-        if self.weight:
-            cells.append(self.weight)
-        cells += [self.reps, _cell(self.check, W_CHECK)]
+        if self.weight_box:
+            cells.append(self.weight_box.control)
+        cells += [self.reps_box.control, _cell(self.check, W_CHECK)]
         self.control = ft.Container(
             ft.Row(cells, spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             padding=ft.Padding.symmetric(horizontal=4, vertical=3),
@@ -204,14 +219,24 @@ class SetRow:
             animate=ft.Animation(160, ft.AnimationCurve.EASE_OUT),
         )
 
-    def values(self) -> tuple[float, int] | None:
-        try:
-            weight = float(self.weight.value or 0) if self.weight else 0.0
-            return weight, int(self.reps.value or 0)
-        except ValueError:
-            return None
+    @property
+    def weight(self) -> float:
+        return self.weight_box.value if self.weight_box else 0.0
+
+    @property
+    def reps(self) -> int:
+        return int(self.reps_box.value)
+
+    def _weight_changed(self, value: float) -> None:
+        """Later sets that had the same weight follow along, so you pick it once."""
+        old, self.shown_weight = self.shown_weight, value
+        for row in self.block.rows:
+            if row.set_no > self.set_no and not row.done and row.weight == old:
+                row.weight_box.set(value)
+                row.shown_weight = value
 
     def _toggle(self, _e=None) -> None:
+        self.block.screen.wheels.close(update=False)
         self.done = not self.done
         self.check.bgcolor = t.XP_GREEN if self.done else None
         self.check.border = ft.Border.all(
@@ -232,11 +257,10 @@ class ExerciseBlock:
         self.screen = screen
         self.planned = planned
         self.unit = rules.timed_unit(planned.exercise)
-        start_weight = planned.suggested or (planned.last_sets[0][0] if planned.last_sets else None)
         self.rows: list[SetRow] = []
         self.rows_col = ft.Column(spacing=4)
         for i in range(planned.sets):
-            self._append_row(start_weight)
+            self._append_row(rules.opening_weight(planned.exercise, planned.last_sets, i))
 
         color = t.PT_GREEN if self.unit else t.LIFT_RED
         icon = ft.Icons.TIMER_OUTLINED if self.unit else ft.Icons.FITNESS_CENTER_ROUNDED
@@ -345,17 +369,15 @@ class ExerciseBlock:
         self.screen.refresh_progress()
 
     def _add_set(self, _e=None) -> None:
-        prev = self.rows[-1].values() if self.rows else None
-        self._append_row(prev[0] if prev else None)
+        self._append_row(self.rows[-1].weight)
         self.refresh_count()
         self.screen.page.update()
 
     def done_sets(self) -> list[tuple[int, int, float, int]]:
         out = []
         for r in self.rows:
-            v = r.values()
-            if r.done and v and v[1] > 0:
-                out.append((self.planned.exercise_id, r.set_no, v[0], v[1]))
+            if r.done and r.reps > 0:
+                out.append((self.planned.exercise_id, r.set_no, r.weight, r.reps))
         return out
 
 
@@ -367,6 +389,7 @@ class LiftScreen:
         self.start = datetime.now()
         self.rest_until: datetime | None = None
         self.open = False
+        self.wheels = wheel.WheelGroup(self.page)
         self.confirm_discard = False
         self.progress = ft.ProgressBar(
             value=0, bar_height=5, border_radius=3, color=t.XP_GREEN, bgcolor=t.TRACK
@@ -451,7 +474,10 @@ class LiftScreen:
                         ft.Container(
                             ft.Stack(
                                 [
-                                    ft.Column([body], expand=True),
+                                    ft.Column(
+                                        [ft.GestureDetector(body, on_tap=self.wheels.close, expand=True)],
+                                        expand=True,
+                                    ),
                                     ft.Container(self.rest_bar, left=0, right=0, bottom=6),
                                 ],
                                 expand=True,
