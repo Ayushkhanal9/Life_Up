@@ -109,3 +109,39 @@ def test_timed_exercises():
     assert rules.timed_unit("Bike Intervals (sec hard)") == "sec"
     assert rules.display_name("Bike Intervals (sec hard)") == "Bike Intervals (hard)"
     assert rules.timed_unit("Dead Bug (per side)") is None
+
+
+def test_weight_wheel_choices():
+    choices = rules.weight_choices()
+    assert choices[:5] == [0, 1, 2, 2.5, 3]
+    assert {12, 32.5, 135, 600} <= set(choices) and 31 not in choices
+    assert 137 in rules.weight_choices(137)  # an odd weight you already use stays on the wheel
+
+
+def test_count_choices_and_time_format():
+    assert rules.count_choices(1, 5, 3) == [1, 2, 3, 4, 5]
+    assert rules.count_choices(1, 3, 100) == [1, 2, 3, 100]
+    assert rules.format_amount(12, None) == "12"
+    assert rules.format_amount(45, "sec") == "45"
+    assert rules.format_amount(90, "sec") == "1:30"
+    assert rules.format_amount(90, "min") == "90"
+
+
+def test_starter_weights():
+    assert rules.starter_weight("Barbell Bench Press") == 45
+    assert rules.starter_weight("Matrix Leg Curl") == 40  # not the 15 lb of an arm curl
+    assert rules.starter_weight("Push-ups") == 0  # bodyweight
+    assert rules.starter_weight("Zercher Thing") == rules.DEFAULT_STARTER_LB
+
+
+def test_opening_weight_uses_history_first():
+    last = [(135, 8), (130, 8)]
+    assert [rules.opening_weight("Barbell Bench Press", last, i) for i in range(3)] == [135, 130, 130]
+    assert rules.opening_weight("Barbell Bench Press", [], 0) == 45
+    assert rules.opening_weight("Barbell Bench Press", [(0, 8)], 0) == 45  # saved empty last time
+    assert rules.opening_weight("Push-ups", [(0, 15)], 0) == 0
+
+
+def test_every_starter_weight_is_on_the_wheel():
+    choices = set(rules.weight_choices())
+    assert all(lb in choices for _, lb in rules.STARTER_WEIGHTS)
