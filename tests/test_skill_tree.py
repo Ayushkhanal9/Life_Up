@@ -52,6 +52,18 @@ def test_levels_add_up():
     assert b < w < c and c - w == {tree.PROJECT}
 
 
+def test_every_line_has_its_own_dot_on_the_wheel():
+    for name, lists in SKILL_LISTS.items():
+        spots = tree.orbits(name)
+        assert set(spots) == {*lists.basics, *lists.rest, tree.PROJECT}
+        assert len(set(spots.values())) == len(spots)
+        assert {spots[k][0] for k in lists.basics} == {1} and {spots[k][0] for k in lists.rest} == {2}
+
+
+def test_depth_counts_steps_from_start():
+    assert [tree.depth(k) for k in ("Shell & Git", "Python", "SQL", "APIs", "AI Apps")] == [1, 2, 3, 4, 5]
+
+
 def test_only_what_the_role_needs_counts():
     assert tree.role_progress(FDE, {}).total == 77
     extra = {"Shell & Git": frozenset({"b1", "r1", "r2"}), "Security": frozenset({"b1"})}

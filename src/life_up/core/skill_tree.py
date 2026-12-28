@@ -5,6 +5,7 @@ adds eleven more, says what each skill grows from, and lists the job roles.
 What to learn inside each skill is in core/skill_lists.py.
 """
 
+import math
 from dataclasses import dataclass
 
 from life_up.core.skill_lists import SKILL_LISTS
@@ -20,7 +21,7 @@ class Role:
 
 
 # fmt: off
-# What each skill grows from. None = it grows from the ground.
+# What each skill grows from. None = it grows from Start.
 # Interviewing is left out on purpose: it isn't a branch, every role uses it.
 PARENT = {
     "Shell & Git": None, "Python": "Shell & Git", "CS Basics": "Python", "SQL": "Python",
@@ -142,19 +143,19 @@ ROLES = [
           "CS Basics": B, "Cloud": B, "Interviewing": W}),
 ]
 
-# Where each ring sits in the drawing: 760 wide, y grows downward, the ground is at 822.
+# Where each wheel and job sits on the star map: 1440 wide, 850 tall, y grows downward.
+START = (480, 470)
 POS = {
-    "Shell & Git": (384, 736), "Python": (384, 640), "SQL": (384, 532), "APIs": (384, 416),
-    "AI Apps": (384, 276), "Customer Work": (384, 162), "IT Support": (172, 736),
-    "Active Directory": (60, 632), "Computer Networks": (172, 632), "Software Training": (284, 632),
-    "Security": (172, 540), "CS Basics": (506, 632), "Data Analysis": (588, 518),
-    "Dashboards": (476, 416), "Business Analysis": (588, 416), "Data Pipelines": (700, 416),
-    "Web Apps": (272, 306), "Cloud": (152, 356), "ML Basics": (508, 212),
-    "IT Specialist": (60, 530), "Security Analyst": (172, 450),
-    "AI Adoption Specialist": (284, 530), "Data Analyst": (476, 316),
-    "Business Analyst": (588, 316), "Data Engineer": (700, 316), "Software Engineer": (272, 202),
-    "Cloud Engineer": (152, 256), "AI Engineer": (508, 116), "Solutions Engineer": (240, 86),
-    "Forward Deployed Engineer": (384, 52), "Interviewing": (660, 60),
+    "Shell & Git": (610, 470), "Python": (755, 470), "CS Basics": (755, 310), "SQL": (900, 470),
+    "APIs": (1030, 375), "AI Apps": (1165, 290), "Customer Work": (1300, 205), "ML Basics": (1300, 370),
+    "Web Apps": (900, 240), "Cloud": (1045, 200), "Data Analysis": (985, 610),
+    "Dashboards": (840, 690), "Business Analysis": (1010, 752), "Data Pipelines": (1140, 610),
+    "IT Support": (350, 470), "Active Directory": (215, 350), "Computer Networks": (218, 500),
+    "Security": (70, 590), "Software Training": (260, 650), "Interviewing": (480, 270),
+    "IT Specialist": (130, 215), "Security Analyst": (80, 725), "AI Adoption Specialist": (265, 790),
+    "Data Analyst": (690, 720), "Business Analyst": (1175, 790), "Data Engineer": (1295, 610),
+    "Software Engineer": (900, 90), "Cloud Engineer": (1045, 60), "AI Engineer": (1345, 480),
+    "Solutions Engineer": (1160, 125), "Forward Deployed Engineer": (1330, 60),
 }
 # fmt: on
 
@@ -172,6 +173,26 @@ RENAMED = {
     "Networking": "Computer Networks",
     "Training & Demos": "Software Training",
 }
+
+
+def depth(skill: str) -> int:
+    """Steps from Start: 1 for Shell & Git, 2 for Python..."""
+    steps = 1
+    while skill := PARENT.get(skill):
+        steps += 1
+    return steps
+
+
+def orbits(skill: str) -> dict[str, tuple[int, float]]:
+    """Where each checklist line sits on its skill's wheel: key -> (orbit, angle in radians).
+
+    The finish project is the middle (orbit 0), the basics circle it (1) and the rest go outside (2).
+    """
+    lists, spots = SKILL_LISTS[skill], {PROJECT: (0, 0.0)}
+    for orbit, keys, shift in ((1, lists.basics, 0), (2, lists.rest, 0.5)):
+        for i, key in enumerate(keys):
+            spots[key] = (orbit, 2 * math.pi * (i + shift) / len(keys) - math.pi / 2)
+    return spots
 
 
 def needed_keys(skill: str, level: int) -> set[str]:

@@ -3,7 +3,7 @@
 > Living document. Updated at the end of any session where the design changes,
 > after Ayush has been told what changed. See the Changelog at the bottom.
 >
-> Status: **v2.3**. Playable on the Mac and on a real iPhone. v1.3 added character stats, mastery, the Focus timer and the Hero tab; v1.4 added a real gym log; v1.5 restyles the Home hero card as a game HUD; v1.6 lines hero evolutions up with rank-ups and splits Fitness into Workouts/PT pages; v1.7 adds Ayush's training plan; v1.8 tidies the Todos tab and live workout (progressive disclosure); v1.9 adds the sunflower, sun lamp and music to Focus; v2.0 adds skill levels fed by Focus time; v2.1 turns the skills into a tree that leads to job roles; v2.2 swaps typing in the gym log for scroll wheels; v2.3 redraws the tree as rings, each with a checklist of what to learn. Hero art style: Korean manhwa.
+> Status: **v2.4**. Playable on the Mac and on a real iPhone. v1.3 added character stats, mastery, the Focus timer and the Hero tab; v1.4 added a real gym log; v1.5 restyles the Home hero card as a game HUD; v1.6 lines hero evolutions up with rank-ups and splits Fitness into Workouts/PT pages; v1.7 adds Ayush's training plan; v1.8 tidies the Todos tab and live workout (progressive disclosure); v1.9 adds the sunflower, sun lamp and music to Focus; v2.0 adds skill levels fed by Focus time; v2.1 turns the skills into a tree that leads to job roles; v2.2 swaps typing in the gym log for scroll wheels; v2.3 redraws the tree as rings, each with a checklist of what to learn; v2.4 replaces the rings with the star map Ayush picked. Hero art style: Korean manhwa.
 > Items marked **(guess)** are Claude's proposals, not agreed yet.
 
 ---
@@ -226,20 +226,22 @@ Beginner to Master split into I, II and III. The hours follow the study plan's s
 - **Skills list** (the second button at the top of the Skills page since v2.1): cards for skills you've started, slim rows under "Up next" for the rest. Tap one for its checklist, proof project and Hide.
 - **Not doing:** locks and perks. The tree in section 4.9 is a map, not a gate.
 
-### 4.9 Skill tree and jobs (v2.1, redrawn in v2.3)
+### 4.9 Skill tree and jobs (v2.1, star map since v2.4)
 
-Source: Ayush's handoff doc "Life Up skill tree handoff" (2026-12-28). The checklists live in `core/skill_lists.py`, the rules and positions in `core/skill_tree.py`, the drawing in `ui/skill_tree.py`. Ayush picked this ring tree out of three designs (the others were a star map and a roadmap).
+Source: Ayush's handoff doc "Life Up skill tree handoff" (2026-12-28). The checklists live in `core/skill_lists.py`, the rules and positions in `core/skill_tree.py`, the drawing in `ui/skill_tree.py`. Ayush picked the star map out of three designs (the others were a roadmap and a ring tree; the ring tree was built first by mistake, as v2.3).
 
-- **20 skills, 11 jobs.** The nine study plan skills plus IT Support, Computer Networks, Active Directory, Security, Software Training, Data Analysis, Dashboards, Business Analysis, Data Pipelines, Web Apps and ML Basics. They grow from the ground up to 11 jobs, Forward Deployed Engineer at the top. Three were renamed in v2.3 (from Networking, Accounts & Access, Training & Demos); saves are updated once (flag `skill_names_v2`).
+- **20 skills, 11 jobs.** The nine study plan skills plus IT Support, Computer Networks, Active Directory, Security, Software Training, Data Analysis, Dashboards, Business Analysis, Data Pipelines, Web Apps and ML Basics. They branch out from Start to 11 jobs: IT to the left, coding to the right. Three were renamed in v2.3 (from Networking, Accounts & Access, Training & Demos); saves are updated once (flag `skill_names_v2`).
 - **Each skill has a checklist:** Basics, The rest, and one Finish project. Tick a line only when you can do it without help. The Finish project can't be ticked; it is the proof star from section 4.8, earned through its quest.
-- **Rings:** one slice per line of the checklist. Green = learned, gold = your goal job needs it, gray = extra. The number in the middle is how many are learned; a star means the Finish project is done.
+- **Wheels:** one dot per line of the checklist. Basics sit on the inner circle, the rest on the outer one, the Finish project is the diamond in the middle. Green = learned, gold = your goal job needs it, gray = extra. The name shows the count, like 2/13.
 - **What a job needs:** a level for each skill: Basics, Whole list, or Complete (whole list plus the Finish project). Every job needs at least the Interviewing basics.
 - **Job progress** = lines learned out of the lines that job needs (for example "5 of 77"). **Hours no longer count here**; they only drive the titles in section 4.8. Learning everything plays a "JOB READY!" burst.
 - **No XP for ticks (guess):** they are self-reported, so XP stays with Focus, quests and todos.
 - **Nothing is locked.** Any skill can be ticked or picked in Focus at any time.
 - **One goal job** (starts as Forward Deployed Engineer, setting `goal_role`). Its branch lights up gold. Changing it never costs progress.
 - **Interviewing** sits beside the tree because every job uses it.
-- **Screen:** drag and pinch to look around, the corner button shows the whole tree. Tap a ring for its checklist, or a job for what it needs and "Make this my goal". The checklist is a side panel on the Mac and a sheet from the bottom on the phone.
+- **Mac:** the whole map is in view. Tap a dot and the card in the middle shows what it says, with "I can do this without help". Drag or zoom to get closer; the card then moves to the corner. The corner button switches between close up and whole map.
+- **Phone:** one skill's wheel at a time, with buttons to the skills it leads to and back. "Whole map" opens the map to drag around; tap a wheel there to open it.
+- **Full checklist:** "Everything in Python" opens the skill's list, first course, project quest and Hide. Tap a job for what it needs and "Make this my goal".
 - **Focus wheel order:** skills you've started, then the goal job's, then the rest.
 - **Day job (guess):** a switch on IT Support counts the day job as 25 hours, once, with no XP. It changes the title only, not the checklist. Off until Ayush turns it on.
 
@@ -442,7 +444,7 @@ These would teach prompt design, structured outputs (JSON), API key handling, an
 | 13 | Sync Mac and iPhone saves | **Open:** each device has its own SQLite file for now. Options later: iCloud file sync, export/import, or a small backend |
 | 14 | iPhone approach | **Decided (v1.1):** one Python/Flet app on both, HealthKit through a Flet extension (not a Swift companion or a rewrite) |
 | 15 | Skill levels | **Decided (v2.0):** Focus hours, scroll wheel, INT unchanged, proof star needed from Advanced up |
-| 16 | Skill tree | **Decided (v2.3):** ring tree, checklists from the handoff doc, job progress by lines learned and not hours, no locks or perks. **Open:** first goal role (now Forward Deployed Engineer) and whether the day job counts (now a switch, off) |
+| 16 | Skill tree | **Decided (v2.4):** star map, checklists from the handoff doc, job progress by lines learned and not hours, no locks or perks. **Open:** first goal role (now Forward Deployed Engineer) and whether the day job counts (now a switch, off) |
 | 17 | Gym log input | **Decided (v2.2):** wheel inside the number box (a bottom sheet was tried and rejected), last-used weight first, beginner weight the first time. **Open:** the beginner numbers, and whether PT, manual workout, calorie and body weight boxes get wheels too |
 | 11 | Character art source | **Decided style:** Korean manhwa, original character. **Now:** Python-drawn art; AI-generated art can replace it (prompts in `docs/hero_art_prompts.md`) |
 
@@ -545,3 +547,4 @@ Questions you could be asked about a project like this:
 | 2026-12-28 | v2.1 | Skill tree (new section 4.9): 11 more skills, 11 job roles, one goal role with progress, tree and list views, Focus wheel puts started and goal skills first, optional day job hours on IT Support. New table SkillCredit. |
 | 2026-12-28 | v2.2 | Gym log (section 7.1): number boxes turn into scroll wheels in place, in the live workout and the routine editor. Weights open on what you used last time, or a beginner weight the first time. The +5 lb hint is now only a tag and no longer fills the boxes. |
 | 2026-12-28 | v2.3 | Skill tree redrawn as rings (section 4.9). Each skill has a checklist from the handoff doc, job progress counts lines learned instead of hours, three skills renamed, "ROLE REACHED!" is now "JOB READY!". New table SkillCheck. |
+| 2026-12-28 | v2.4 | Skill tree is now the star map (section 4.9), the design Ayush meant: a dot for every line, tap a dot to read and mark it, one wheel at a time on the phone. Replaces the rings from v2.3. Saved progress is unchanged. |
