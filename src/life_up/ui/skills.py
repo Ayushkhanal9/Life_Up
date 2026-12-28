@@ -1,11 +1,13 @@
-"""Skills page (v2.0), opened from the Hero tab: every skill's title, hours and proof star.
+"""Skill cards: title, hours, topics and proof project (v2.0).
 
-Progressive disclosure: skills you've started get a card, the rest wait as slim
-rows under "Up next". Tap any of them to open its topics and proof project.
+Used by the List tab of the Skills page and by the tree's bottom sheets
+(ui/skill_tree.py). In the list, skills you've started get a card and the rest
+wait as slim rows. Tap any of them to open its topics and proof project.
 """
 
 import flet as ft
 
+from life_up.core.skill_tree import HEAD_START
 from life_up.core.skills import TITLES
 from life_up.ui import theme as t
 from life_up.ui.tasks import ghost_adder
@@ -31,10 +33,18 @@ def next_text(skill) -> str:
     return f"{hours_text(lv.hours_left * 60)} to {lv.next_title}{more}"
 
 
-def _open(app, page: str | None) -> None:
+def open_page(app, page: str | None) -> None:
     app.ui_state["hero_page"] = page
     app.entering = True
     app.refresh()
+
+
+def close_sheet(app) -> None:
+    """Close the tree's bottom sheet, if one is open."""
+    sheet = app.ui_state.pop("sheet", None)
+    if sheet and sheet.open:
+        sheet.open = False
+        sheet.update()
 
 
 def skills_link(app) -> ft.Control:
@@ -62,43 +72,29 @@ def skills_link(app) -> ft.Control:
             ),
             padding=14,
         ),
-        on_click=lambda e: _open(app, "skills"),
+        on_click=lambda e: open_page(app, "skills"),
     )
 
 
-def build_skills(app) -> ft.Control:
-    skills = app.game.skills.all()
-    active = [k for k in skills if k.started] or skills[:1]  # a new save shows the plan's first skill
-    waiting = [k for k in skills if k not in active]
-    header = ft.Row(
-        [
-            ft.Row(
-                [
-                    ft.IconButton(
-                        ft.Icons.ARROW_BACK_ROUNDED,
-                        icon_color=t.TEXT,
-                        tooltip="Back to Hero",
-                        on_click=lambda e: _open(app, None),
-                    ),
-                    t.title("Skills", 24),
-                ],
-                spacing=4,
-            ),
-            t.label(f"{hours_text(sum(k.minutes for k in skills))} total", 11),
-        ],
-        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-    )
+def skill_list(app, skills, goal_needs) -> ft.Control:
+    """Started skills as cards, then the goal role's skills, then every other branch."""
+    active = [k for k in skills if k.started]
+    waiting = [k for k in skills if not k.started]
 
     def add(name: str, _diff: str) -> None:
         app.game.skills.add(name)
         app.ui_state["ghost_skill"] = False
         app.refresh()
 
-    cards = [_card(app, k) for k in active]
-    body = [header, *cards]
-    if waiting:
-        body.append(ft.Container(t.label("Up next"), padding=ft.Padding.only(top=8, left=4)))
-        body += [_card(app, k) if _is_open(app, k) else _row(app, k) for k in waiting]
+    cards = [skill_card(app, k) for k in active]
+    body: list[ft.Control] = [*cards]
+    for caption, group in (
+        ("Up next for your goal", [k for k in waiting if k.name in goal_needs]),
+        ("Other branches", [k for k in waiting if k.name not in goal_needs]),
+    ):
+        if group:
+            body.append(ft.Container(t.label(caption), padding=ft.Padding.only(top=8, left=4)))
+            body += [skill_card(app, k) if _is_open(app, k) else _row(app, k) for k in group]
     body.append(ghost_adder(app, "skill", "Add a skill", add, with_difficulty=False))
     body.append(ft.Container(height=12))
     app.reveal(*cards)
@@ -135,7 +131,8 @@ def _row(app, k) -> ft.Control:
     )
 
 
-def _card(app, k) -> ft.Control:
+def skill_card(app, k, in_sheet: bool = False) -> ft.Control:
+    """One skill. In a bottom sheet it is always open."""
     lv = k.level
     color = t.SKILL_COLORS[lv.title]
     pips = ft.Row(
@@ -186,10 +183,10 @@ def _card(app, k) -> ft.Control:
             ],
             spacing=10,
         ),
-        on_click=lambda e: _toggle(app, k),
+        on_click=None if in_sheet else lambda e: _toggle(app, k),
     )
     parts = [top]
-    if _is_open(app, k):
+    if in_sheet or _is_open(app, k):
         parts += _details(app, k)
     return t.glass(ft.Column(parts, spacing=12), padding=14, radius=20, glow=color if lv.tier >= 3 else None)
 
@@ -200,7 +197,11 @@ def _details(app, k) -> list[ft.Control]:
         parts.append(t.dim(k.topics, 13))
     parts.append(_proof(app, k))
 
+    if k.name in HEAD_START:
+        parts.append(_head_start(app, k))
+
     def hide(_e):
+        close_sheet(app)
         app.game.skills.archive(k.id)
         app.toast(f"{k.name} hidden. Add it again to bring it back.", t.TEXT, ft.Icons.VISIBILITY_OFF_ROUNDED)
         app.refresh()
@@ -221,10 +222,46 @@ def _details(app, k) -> list[ft.Control]:
     return parts
 
 
+def _head_start(app, k) -> ft.Control:
+    """Past work that can count once toward this skill, as a switch."""
+    hours, note = HEAD_START[k.name]
+
+    def change(e):
+        app.game.skills.set_head_start(k.id, e.control.value)
+        close_sheet(app)
+        app.toast(
+            f"{k.name}: {note.lower()} hours {'added' if e.control.value else 'removed'}",
+            t.GOLD,
+            ft.Icons.WORK_HISTORY_ROUNDED,
+        )
+        app.refresh()
+
+    return ft.Row(
+        [
+            ft.Icon(ft.Icons.WORK_HISTORY_ROUNDED, color=t.ACCENT_2, size=22),
+            ft.Column(
+                [
+                    ft.Text(f"Count my {note.lower()}", size=14, font_family="BodyBold", color=t.TEXT),
+                    t.dim(f"Adds {hours} hours once. No XP.", 12),
+                ],
+                spacing=1,
+                expand=True,
+            ),
+            ft.Switch(value=k.head_start, active_color=t.ACCENT_2, on_change=change),
+        ],
+        spacing=10,
+    )
+
+
 def _proof(app, k) -> ft.Control:
     """The proof project: a star when it's done, else its progress or a way to start it."""
 
+    def open_quest(_e) -> None:
+        close_sheet(app)
+        app.go("quests")
+
     def start(title: str | None = None) -> None:
+        close_sheet(app)
         app.ui_state.setdefault("quests_open", set()).add(app.game.skills.start_proof(k.id, title))
         app.ui_state[f"ghost_proof_{k.id}"] = False
         app.toast(f"New quest: {title or k.proof_title}", t.GOLD, ft.Icons.FLAG_ROUNDED)
@@ -240,7 +277,7 @@ def _proof(app, k) -> ft.Control:
         caption = (
             f"{k.proof_done}/{k.proof_steps} steps done" if k.proof_steps else "Add steps to it in Quests"
         )
-        action = ft.TextButton("Open quest", on_click=lambda e: app.go("quests"))
+        action = ft.TextButton("Open quest", on_click=open_quest)
     else:
         caption = "Finish it to earn this skill's star"
         action = ft.TextButton("Start quest", on_click=lambda e: start())

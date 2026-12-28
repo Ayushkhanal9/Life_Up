@@ -29,6 +29,7 @@ import flet as ft
 
 from life_up.core.garden import SET_SIZE, garden
 from life_up.ui import theme as t
+from life_up.ui.skill_tree import goal_role
 from life_up.ui.skills import hours_text
 
 try:  # music needs the flet-audio extension; the timer still works without it
@@ -279,7 +280,11 @@ class FocusScreen:
     # ---------- the skill wheel (v2.0) ----------
 
     def _load_skills(self, first_time: bool = False) -> None:
-        self.skills = self.app.game.skills.all()
+        """Wheel order: skills you've started, then your goal role's, then the rest."""
+        needs = goal_role(self.app).needs
+        self.skills = sorted(
+            self.app.game.skills.all(), key=lambda k: 0 if k.minutes else 1 if k.name in needs else 2
+        )
         ids = [k.id for k in self.skills]
         if self.picked not in ids and (first_time or self.picked is not None):
             self.picked = ids[0] if ids else None  # never studied, or that skill was hidden

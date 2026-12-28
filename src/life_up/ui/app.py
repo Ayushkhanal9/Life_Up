@@ -11,6 +11,7 @@ import flet as ft
 from life_up.core.stats import STAT_NAMES
 from life_up.db.database import make_engine
 from life_up.db.game import Game, PlayerStatus
+from life_up.db.skills import roles_for
 from life_up.health.healthkit import parse_samples
 from life_up.health.inbox import inbox_folder, mark_imported, pending_files, read_any
 from life_up.ui import theme as t
@@ -245,7 +246,13 @@ class LifeUpApp:
         if new is None:
             return
         got_star = new.starred and not old.starred
-        if new.level.tier > old.level.tier:
+        skills = self.game.skills.all()
+        was = roles_for([old if k.id == old.id else k for k in skills])
+        reached = [n for n, p in roles_for(skills).items() if p.reached and not was[n].reached]
+        if reached:  # a job role on the skill tree lit up: bigger than a title
+            lines = [*reached, f"{new.name}: {new.level.name}"]
+            headline, color = "ROLE REACHED!", t.GOLD
+        elif new.level.tier > old.level.tier:
             lines = [f"{new.name}: {new.level.name}"]
             if got_star:
                 lines.append("Proven by a finished project")

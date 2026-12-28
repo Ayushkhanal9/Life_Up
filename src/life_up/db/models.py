@@ -270,6 +270,17 @@ class SkillEvent(Base):
     day: Mapped[date]
 
 
+class SkillCredit(Base):
+    """Past work counted toward a skill, at most once per skill (v2.1). Not Focus time."""
+
+    __tablename__ = "skill_credits"
+
+    skill_id: Mapped[int] = mapped_column(ForeignKey("skills.id"), primary_key=True)
+    minutes: Mapped[float]
+    note: Mapped[str] = mapped_column(default="")
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
 class SkillQuest(Base):
     """Marks a quest as the proof project of a skill. Finishing it earns the skill's star."""
 

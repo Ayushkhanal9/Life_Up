@@ -7,7 +7,8 @@ import flet as ft
 
 from life_up.core import stats as stat_rules
 from life_up.ui import theme as t
-from life_up.ui.skills import build_skills, skills_link
+from life_up.ui.skill_tree import build_skills
+from life_up.ui.skills import skills_link
 
 
 def build_stats(app) -> ft.Control:

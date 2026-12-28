@@ -63,7 +63,7 @@ def test_proof_rule_can_be_switched_off(monkeypatch):
 
 def test_plan_loads_once_and_hidden_skills_stay_hidden(game):
     names = [k.name for k in game.skills.all()]
-    assert len(names) == 9 and names[:3] == ["Shell & Git", "Python", "SQL"]
+    assert len(names) == 20 and names[:3] == ["Shell & Git", "Python", "SQL"]
     game.skills.archive(skill(game, "Cloud").id)
     assert game.skills.ensure_plan() is False
     assert "Cloud" not in [k.name for k in game.skills.all()]
@@ -134,7 +134,7 @@ def test_old_save_file_opens(tmp_path):
     Game(engine).create_character("Ayush")
     with engine.begin() as c:
         c.execute(text("DROP VIEW v_skill_weeks"))
-        for table in ("skill_events", "skill_quests", "skills"):
+        for table in ("skill_credits", "skill_events", "skill_quests", "skills"):
             c.execute(text(f"DROP TABLE {table}"))
     g = Game(make_engine(path))
     assert g.skills.ensure_plan() and g.player_name() == "Ayush"

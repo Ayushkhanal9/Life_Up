@@ -489,6 +489,7 @@ class Game:
                 "skills",
                 "skill_events",
                 "skill_quests",
+                "skill_credits",
                 "v_daily_xp",
                 "v_quest_progress",
                 "v_skill_weeks",

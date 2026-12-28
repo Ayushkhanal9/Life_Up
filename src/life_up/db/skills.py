@@ -11,11 +11,13 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from life_up.core import study_plan
+from life_up.core import skill_tree, study_plan
+from life_up.core.skill_tree import RoleProgress
 from life_up.core.skills import SkillLevel, skill_level
-from life_up.db.models import AppFlag, Completion, Quest, Skill, SkillEvent, SkillQuest, Task
+from life_up.db.models import AppFlag, Completion, Quest, Skill, SkillCredit, SkillEvent, SkillQuest, Task
 
-PLAN_FLAG = "study_plan_v1"
+# Each batch of skills loads once per save, so a skill you hide later stays hidden.
+BATCHES = {"study_plan_v1": study_plan.SKILLS, "skill_tree_v1": skill_tree.NEW_SKILLS}
 DEFAULT_ICON = "SCHOOL_ROUNDED"
 
 
@@ -25,17 +27,24 @@ class SkillView:
     name: str
     icon: str
     topics: str
-    minutes: float
+    minutes: float  # Focus time plus any head start
     starred: bool
     level: SkillLevel
     proof_quest_id: int | None  # the proof quest being worked on, if any
     proof_title: str | None
     proof_steps: int
     proof_done: int
+    head_start: bool = False  # past work was counted (see skill_tree.HEAD_START)
 
     @property
     def started(self) -> bool:
         return self.minutes > 0 or self.starred or self.proof_quest_id is not None
+
+
+def roles_for(skills: list[SkillView]) -> dict[str, RoleProgress]:
+    minutes = {k.name: k.minutes for k in skills}
+    starred = {k.name for k in skills if k.starred}
+    return {r.name: skill_tree.role_progress(r, minutes, starred) for r in skill_tree.ROLES}
 
 
 class SkillsService:
@@ -46,15 +55,21 @@ class SkillsService:
     # ---------- setting up ----------
 
     def ensure_plan(self) -> bool:
-        """Load the study plan's skills, once per save. True if it added any."""
+        """Load the study plan's skills and the rest of the tree, once per save. True if it added any."""
+        added = False
         with self._sessions.begin() as s:
-            if s.get(AppFlag, PLAN_FLAG):
-                return False
-            for p in study_plan.SKILLS:
-                if self._find(s, p.name) is None:
-                    self._new(s, p.name, p.icon, p.topics)
-            s.add(AppFlag(key=PLAN_FLAG, value="loaded"))
-            return True
+            for flag, batch in BATCHES.items():
+                if s.get(AppFlag, flag):
+                    continue
+                for p in batch:
+                    mine = self._find(s, p.name)
+                    if mine is None:
+                        self._new(s, p.name, p.icon, p.topics)
+                        added = True
+                    elif not mine.topics:  # you added it by hand: keep its hours, fill in the rest
+                        mine.name, mine.icon, mine.topics = p.name, p.icon, p.topics
+                s.add(AppFlag(key=flag, value="loaded"))
+        return added
 
     def add(self, name: str) -> int:
         """Add a skill. An existing name (any capitals) is reused, and un-hidden if needed."""
@@ -85,7 +100,11 @@ class SkillsService:
                     select(SkillEvent.skill_id, func.sum(SkillEvent.minutes)).group_by(SkillEvent.skill_id)
                 ).all()
             )
-            return [self._view(s, k, minutes.get(k.id, 0.0)) for k in skills]
+            credits = dict(s.execute(select(SkillCredit.skill_id, SkillCredit.minutes)).all())
+            return [
+                self._view(s, k, minutes.get(k.id, 0.0) + credits.get(k.id, 0.0), k.id in credits)
+                for k in skills
+            ]
 
     def get(self, skill_id: int) -> SkillView | None:
         return next((k for k in self.all() if k.id == skill_id), None)
@@ -99,6 +118,22 @@ class SkillsService:
     def last_used(self) -> int | None:
         with self._sessions() as s:
             return s.scalars(select(SkillEvent.skill_id).order_by(SkillEvent.id.desc())).first()
+
+    # ---------- roles on the tree ----------
+
+    def roles(self) -> dict[str, RoleProgress]:
+        """Progress toward every job role. Hidden skills keep their hours but don't count."""
+        return roles_for(self.all())
+
+    def set_head_start(self, skill_id: int, on: bool) -> None:
+        """Count past work toward a skill, once, or take it back."""
+        with self._sessions.begin() as s:
+            skill, credit = s.get(Skill, skill_id), s.get(SkillCredit, skill_id)
+            if on and credit is None:
+                hours, note = skill_tree.HEAD_START[skill.name]
+                s.add(SkillCredit(skill_id=skill_id, minutes=hours * 60, note=note, created_at=self._clock()))
+            elif not on and credit:
+                s.delete(credit)
 
     # ---------- proof quests ----------
 
@@ -114,7 +149,7 @@ class SkillsService:
             running = next((q for q in self._proofs(s, skill_id) if q.status == "active"), None)
             if running:
                 return running.id
-            plan = study_plan.BY_NAME.get(skill.name)
+            plan = skill_tree.ALL_SKILLS.get(skill.name)
             if not (title or plan):
                 raise ValueError(f"{skill.name} needs a proof project title")
             about = f"Proof for {skill.name}."
@@ -159,7 +194,7 @@ class SkillsService:
         done = set(s.scalars(select(Completion.task_id).where(Completion.task_id.in_(ids))))
         return len(ids), len(done)
 
-    def _view(self, s: Session, skill: Skill, minutes: float) -> SkillView:
+    def _view(self, s: Session, skill: Skill, minutes: float, head_start: bool) -> SkillView:
         starred, running, steps = False, None, (0, 0)
         for q in self._proofs(s, skill.id):
             total, done = self._steps(s, q.id)
@@ -167,7 +202,7 @@ class SkillsService:
                 starred = True  # "Finish early" gives the quest's XP but not the star
             elif q.status == "active":
                 running, steps = q, (total, done)
-        plan = study_plan.BY_NAME.get(skill.name)
+        plan = skill_tree.ALL_SKILLS.get(skill.name)
         return SkillView(
             id=skill.id,
             name=skill.name,
@@ -180,4 +215,5 @@ class SkillsService:
             proof_title=running.title if running else (plan.proof if plan else None),
             proof_steps=steps[0],
             proof_done=steps[1],
+            head_start=head_start,
         )
