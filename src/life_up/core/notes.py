@@ -54,6 +54,10 @@ STARTER_NOTES: tuple[tuple[str, str], ...] = (
     ("trx row", "Body in one straight line\nMore upright is easier\nPull your chest to the handles"),
     ("reverse cable fly", "Light weight\nArms wide, squeeze your shoulder blades"),
     ("face pull", "Rope to eye level\nPull it apart, elbows high\nLight and slow"),
+    (
+        "standing cable row",
+        "Handle at belly height, both feet planted, knees soft\nStand tall and pull your elbows to your ribs\nNo twisting or leaning back",
+    ),
     ("row", "Pull your elbow to your hip\nDon't twist or swing\nLet it stretch at the front"),
     # arms
     ("leg curl", "Knee lines up with the machine's pivot\nLower slowly\nStop if the knee hurts"),
@@ -68,6 +72,7 @@ STARTER_NOTES: tuple[tuple[str, str], ...] = (
     ("interval", "Go hard for the timed part\nSpin easy in between until your breath settles"),
     ("bike", "Knee slightly bent at the bottom of the pedal\nEasy pace: you can still talk"),
     ("cardio", "Easy pace: you can still talk"),
+    ("opener", "Sit tall, hands behind your head\nOpen your chest up and back, slowly"),
     ("stretch", "Ease in until you feel a gentle pull\nBreathe slowly, don't bounce"),
 )
 

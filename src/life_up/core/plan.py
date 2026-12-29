@@ -1,7 +1,10 @@
-"""Ayush's training plan (v1.7): daily PT block and a routine for every day but Sunday.
+"""Ayush's training plan (rethought 2026-12-29): daily PT block and a routine for every day but Sunday.
 
-Plain data, no database. The app loads it once into a new save (see
+Plain data, no database. The app loads it once into each save (see
 LiftingService.ensure_plan); after that you can edit or delete routines freely.
+
+The rule for picking moves: seated, lying down, or standing on both feet. No
+kneeling, lunging, twisting or leaning over a bench. The gym's cable machine has no seat.
 
 Rep ranges like "6-8" are stored as the TOP of the range: the overload hint
 only suggests +5 lb once every set reaches it (double progression).
@@ -34,82 +37,63 @@ PT_BLOCK: tuple[PtStep, ...] = (
 # (exercise, sets, reps). Reps = top of the range from the plan.
 ROUTINES: dict[str, tuple[tuple[str, int, int], ...]] = {
     "Push A": (
-        ("Barbell Bench Press", 4, 8),
+        ("Chest Press", 4, 10),
+        ("Incline DB Press", 3, 10),
         ("Seated DB Shoulder Press", 3, 10),
-        ("Chest Press", 3, 12),
-        ("Cable Lateral Raise", 4, 15),
+        ("Cable Lateral Raise", 3, 15),
         ("Cable Triceps Pushdown", 3, 12),
-        ("Overhead Cable Triceps Extension", 2, 15),
     ),
     "Pull A": (
         ("Lat Pulldown", 4, 10),
-        ("Chest-Supported DB Row", 3, 10),
-        ("Seated Cable Row", 3, 12),
+        ("Standing Cable Row", 3, 12),
         ("Face Pulls", 3, 15),
-        ("DB Curl", 3, 10),
-        ("Hammer Curl", 2, 12),
-        ("Steady Bike (min)", 1, 20),  # finisher, a pace where you could still talk
+        ("Seated DB Curl", 3, 10),
+        ("Easy Bike (min)", 1, 20),  # finisher, a pace where you could still talk
     ),
     "Push B": (
-        ("Incline DB Press", 4, 10),
-        ("Seated Arnold Press", 3, 10),
-        ("Cable Chest Fly", 3, 15),
-        ("DB Lateral Raise", 3, 15),
-        ("Push-ups", 2, 15),
-        ("DB Skull Crushers", 3, 12),
+        ("Barbell Bench Press", 4, 8),
+        ("Seated DB Shoulder Press", 3, 10),
+        ("Seated DB Lateral Raise", 3, 15),
+        ("Tricep Machine", 3, 12),
     ),
     "Pull B": (
         ("Close-Grip Lat Pulldown", 4, 10),
-        ("TRX Row", 3, 12),
-        ("Single-Arm Cable Row", 3, 10),
+        ("Standing Cable Row", 3, 12),
         ("Straight-Arm Cable Pulldown", 3, 12),
-        ("Reverse Cable Fly", 3, 15),
-        ("Incline DB Curl", 3, 10),
+        ("Seated Hammer Curl", 3, 12),
         ("Cable Curl", 2, 15),
     ),
-    # Wednesday. Bike intervals: 8 rounds of 30 s hard (90 s easy between), then easy bike.
-    # Core circuit, 3 rounds. Leave weight at 0 for bodyweight moves.
+    # Wednesday. A steady ride instead of hard intervals, then core.
     "Conditioning": (
-        ("Bike Intervals (sec hard)", 8, 30),
-        ("Easy Bike (min)", 1, 5),
+        ("Steady Bike (min)", 1, 25),
         ("Dead Bug (per side)", 3, 10),
         ("Pallof Press (per side)", 3, 10),
-        ("Cable Crunch", 3, 15),
-        ("Plank (sec)", 3, 45),
+        ("Plank (sec)", 3, 30),
     ),
-    # Saturday. Bike first; elliptical or stair climber only if PT says yes.
-    # Stretch times are a starting guess, change them in the editor.
+    # Saturday. Stretch times are a starting guess, change them in the editor.
     "Long Cardio": (
-        ("Easy Cardio (min)", 1, 40),
-        ("Hip Flexor Stretch (sec)", 2, 30),
-        ("Hamstring Stretch (sec)", 2, 30),
-        ("Thoracic Openers", 2, 10),
-        ("Child's Pose (sec)", 1, 60),
+        ("Easy Bike (min)", 1, 40),
+        ("Lying Hip Flexor Stretch (sec)", 2, 30),
+        ("Lying Hamstring Stretch (sec)", 2, 30),
+        ("Seated Upper Back Openers", 2, 10),
     ),
 }
 
 # Routines saved as a cardio workout (END) instead of lifting (STR) when finished.
 ROUTINE_KIND: dict[str, str] = {"Conditioning": "cardio", "Long Cardio": "cardio"}
 
-# Routines are added to a save in batches; each batch runs once (a flag remembers it).
-ROUTINE_BATCHES: dict[str, tuple[str, ...]] = {
-    "plan_v1": ("Push A", "Pull A", "Push B", "Pull B"),
-    "plan_v2": ("Conditioning", "Long Cardio"),
-}
-
-# Exercises a batch appends to a routine an older batch already saved (skipped if present).
-ROUTINE_ADDITIONS: dict[str, dict[str, tuple[tuple[str, int, int], ...]]] = {
-    "plan_v2": {"Pull A": (("Steady Bike (min)", 1, 20),)},
-}
+# Remembers that a save has this version of the plan. Saves from before it have the
+# older "plan_v1"/"plan_v2" flags. Use a new key to hand out a new plan again.
+PLAN_FLAG = "plan_v3"
 
 # What each weekday is for (Monday = 0). Routine names match ROUTINES.
 WEEK: tuple[tuple[str, str | None], ...] = (
     ("PT + Push A", "Push A"),
     ("PT + Pull A + 20 min easy bike", "Pull A"),
-    ("PT + Conditioning (bike intervals + core)", "Conditioning"),
+    ("PT + Conditioning (25 min steady bike + core)", "Conditioning"),
     ("PT + Push B", "Push B"),
     ("PT + Pull B", "Pull B"),
-    ("PT + Long Cardio (40 min easy + mobility)", "Long Cardio"),
+    ("PT + Long Cardio (40 min easy bike + mobility)", "Long Cardio"),
     ("PT only, rest, easy walk", None),
 )
 

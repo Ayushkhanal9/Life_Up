@@ -3,7 +3,7 @@
 > Living document. Updated at the end of any session where the design changes,
 > after Ayush has been told what changed. See the Changelog at the bottom.
 >
-> Status: **v2.6**. Playable on the Mac and on a real iPhone. v1.3 added character stats, mastery, the Focus timer and the Hero tab; v1.4 added a real gym log; v1.5 restyles the Home hero card as a game HUD; v1.6 lines hero evolutions up with rank-ups and splits Fitness into Workouts/PT pages; v1.7 adds Ayush's training plan; v1.8 tidies the Todos tab and live workout (progressive disclosure); v1.9 adds the sunflower, sun lamp and music to Focus; v2.0 adds skill levels fed by Focus time; v2.1 turns the skills into a tree that leads to job roles; v2.2 swaps typing in the gym log for scroll wheels; v2.3 redraws the tree as rings, each with a checklist of what to learn; v2.4 replaces the rings with the star map Ayush picked; v2.6 adds editable form notes to exercises. Hero art style: Korean manhwa.
+> Status: **v2.7**. Playable on the Mac and on a real iPhone. v1.3 added character stats, mastery, the Focus timer and the Hero tab; v1.4 added a real gym log; v1.5 restyles the Home hero card as a game HUD; v1.6 lines hero evolutions up with rank-ups and splits Fitness into Workouts/PT pages; v1.7 adds Ayush's training plan; v1.8 tidies the Todos tab and live workout (progressive disclosure); v1.9 adds the sunflower, sun lamp and music to Focus; v2.0 adds skill levels fed by Focus time; v2.1 turns the skills into a tree that leads to job roles; v2.2 swaps typing in the gym log for scroll wheels; v2.3 redraws the tree as rings, each with a checklist of what to learn; v2.4 replaces the rings with the star map Ayush picked; v2.6 adds editable form notes to exercises; v2.7 swaps in a simpler training plan. Hero art style: Korean manhwa.
 > Items marked **(guess)** are Claude's proposals, not agreed yet.
 
 ---
@@ -346,21 +346,22 @@ All readers produce the same `HealthBatch` (workouts, energy, weights), and `Fit
 ### 7.2 Fitness layout and training plan (v1.6–v1.7)
 
 - **Fitness overview (v1.6):** three small stat tiles, then two tappable cards side by side, **Workouts** and **PT**, each opening its own page with a back arrow. The calendar, calories, weight and Health sync stay on the overview.
-- **Training plan (v1.7, Ayush's own, in `core/plan.py`):** every day starts with 5 min easy bike, then the PT block, then the day's workout.
+- **Training plan (v1.7, rethought 2026-12-29 with Ayush, in `core/plan.py`):** every day starts with 5 min easy bike, then the PT block, then the day's workout. Moves are seated, lying down or standing on both feet: no kneeling, lunging, twisting or leaning over a bench. The gym's cable machine has no seat.
 
 | Day | Plan |
 |---|---|
-| Mon | PT + Push A |
-| Tue | PT + Pull A + 20 min easy bike |
-| Wed | PT + **Conditioning** routine: bike intervals 8 × (30 s hard / 90 s easy), 5 min easy bike, core circuit (dead bug, Pallof press, cable crunch, plank) |
-| Thu | PT + Push B |
-| Fri | PT + Pull B |
-| Sat | PT + **Long Cardio** routine: 40 min easy cardio (bike first) + mobility (hip flexor, hamstring, thoracic openers, child's pose; stretch times are a guess) |
+| Mon | PT + Push A: Chest Press 4×10, Incline DB Press 3×10, Seated DB Shoulder Press 3×10, Cable Lateral Raise 3×15, Cable Triceps Pushdown 3×12 |
+| Tue | PT + Pull A: Lat Pulldown 4×10, Standing Cable Row 3×12, Face Pulls 3×15, Seated DB Curl 3×10, easy bike 20 min |
+| Wed | PT + Conditioning: steady bike 25 min, Dead Bug 3×10 and Pallof Press 3×10 per side, Plank 3×30 s |
+| Thu | PT + Push B: Barbell Bench Press 4×8, Seated DB Shoulder Press 3×10, Seated DB Lateral Raise 3×15, Tricep Machine 3×12 |
+| Fri | PT + Pull B: Close-Grip Lat Pulldown 4×10, Standing Cable Row 3×12, Straight-Arm Cable Pulldown 3×12, Seated Hammer Curl 3×12, Cable Curl 2×15 |
+| Sat | PT + Long Cardio: easy bike 40 min, lying hip flexor and hamstring stretch 2×30 s each, seated upper back openers 2×10 (stretch times are a guess) |
 | Sun | PT only, rest, easy walk |
 
 - **PT page:** the daily PT block is a 9-item checklist (knee up on stairs, stair heel + quad stretch, bodyweight squats, high knee series, Matrix leg curls, leg raises, heel slides, single leg knee up + knee bend holds, glute bridges). Tap to mark done (tap again to undo), "All done" logs the rest. Extra exercises can still be added below. PT XP is unchanged: 10 per exercise, max 40 a day.
-- **Routines (one per day, Mon–Sat; Sunday is PT only):** Push A, Pull A (ends with 20 min steady bike), Conditioning, Push B, Pull B and Long Cardio are loaded once into each save. In cardio and timed moves the reps box holds minutes or seconds (the exercise name says which) and weight stays 0, so no +5 lb hint. Conditioning and Long Cardio save as **cardio** workouts (END), the rest as lifting (STR). Routines are listed in weekday order with the day shown (a flag remembers it, so a deleted routine stays deleted). Rep ranges are stored as the top of the range (e.g. 4 × 6–8 is 4 × 8): the +5 lb hint only appears once every set reaches it. Today's routine is shown first with a TODAY tag, under a line saying what today's plan is.
-- **Not built yet:** per-exercise rest times (the rest timer is still 90 s for everything) and a proper interval timer for the bike intervals.
+- **Routines (one per day, Mon–Sat; Sunday is PT only):** Push A, Pull A (ends with 20 min easy bike), Conditioning, Push B, Pull B and Long Cardio are loaded once into each save. In cardio and timed moves the reps box holds minutes or seconds (the exercise name says which) and weight stays 0, so no +5 lb hint. Conditioning and Long Cardio save as **cardio** workouts (END), the rest as lifting (STR). Routines are listed in weekday order with the day shown (a flag remembers it, so a deleted routine stays deleted). Rep ranges are stored as the top of the range (e.g. 4 × 6–8 is 4 × 8): the +5 lb hint only appears once every set reaches it. Today's routine is shown first with a TODAY tag, under a line saying what today's plan is.
+- **Getting the new plan:** each save gets it once, the next time the app opens. The six old routines with the same names are replaced (including any edits to them); logged sets, progress charts and your own routines stay.
+- **Not built yet:** per-exercise rest times (the rest timer is still 90 s for everything).
 
 ## 8. Tech stack
 
@@ -550,3 +551,4 @@ Questions you could be asked about a project like this:
 | 2026-12-28 | v2.3 | Skill tree redrawn as rings (section 4.9). Each skill has a checklist from the handoff doc, job progress counts lines learned instead of hours, three skills renamed, "ROLE REACHED!" is now "JOB READY!". New table SkillCheck. |
 | 2026-12-28 | v2.4 | Skill tree is now the star map (section 4.9), the design Ayush meant: a dot for every line, tap a dot to read and mark it, one wheel at a time on the phone. Replaces the rings from v2.3. Saved progress is unchanged. |
 | 2026-12-29 | v2.6 | Exercise notes (section 7.1): a small button on each exercise in the live workout opens a form note you can edit, with starter notes for common moves. New table ExerciseNote. (v2.5, Focus reminders, is on its own branch.) |
+| 2026-12-29 | v2.7 | Simpler training plan (section 7.2): 4 or 5 lifts a day, 57 lifting sets a week, no bench-supported or seated cable rows, no kneeling moves, steady bike instead of intervals. Replaces the old routines once per save; logged sets stay. |

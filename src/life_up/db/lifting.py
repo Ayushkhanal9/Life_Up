@@ -78,37 +78,22 @@ class LiftingService:
                 s.add(Exercise(name=name))
 
     def ensure_plan(self) -> bool:
-        """Load the plan's routines into this save (v1.7). True if it added any.
+        """Load the plan's routines into this save, once. True if it did.
 
-        Each batch runs once (a flag remembers it), so a routine you delete later
-        stays deleted. Routines with the same name that already exist are left alone.
+        Routines with the same name (the older plan) are replaced. Exercises and logged
+        sets are never touched, so history stays. A flag remembers it, so later edits
+        and deletes stick.
         """
-        added = False
-        for flag, names in plan.ROUTINE_BATCHES.items():
-            with self._sessions() as s:
-                if s.get(AppFlag, flag):
-                    continue
-                existing = {name.lower() for name in s.scalars(select(Routine.name))}
-            for name in names:
-                if name.lower() in existing:
-                    continue
-                items = plan.ROUTINES[name]
-                self.save_routine(name, [(self.add_exercise(ex), sets, reps) for ex, sets, reps in items])
-                added = True
-            for name, extra in plan.ROUTINE_ADDITIONS.get(flag, {}).items():
-                r = next((r for r in self.routines() if r.name.lower() == name.lower()), None)
-                if r is None:
-                    continue
-                have = {i.exercise.lower() for i in r.items}
-                new = [(ex, sets, reps) for ex, sets, reps in extra if ex.lower() not in have]
-                if new:
-                    items = [(i.exercise_id, i.sets, i.reps) for i in r.items]
-                    items += [(self.add_exercise(ex), sets, reps) for ex, sets, reps in new]
-                    self.save_routine(r.name, items, routine_id=r.id)
-                    added = True
-            with self._sessions.begin() as s:
-                s.add(AppFlag(key=flag, value="loaded"))
-        return added
+        with self._sessions() as s:
+            if s.get(AppFlag, plan.PLAN_FLAG):
+                return False
+        old = {r.name.lower(): r.id for r in self.routines()}
+        for name, items in plan.ROUTINES.items():
+            rows = [(self.add_exercise(ex), sets, reps) for ex, sets, reps in items]
+            self.save_routine(name, rows, routine_id=old.get(name.lower()))
+        with self._sessions.begin() as s:
+            s.add(AppFlag(key=plan.PLAN_FLAG, value="loaded"))
+        return True
 
     def exercises(self) -> list[tuple[int, str]]:
         with self._sessions() as s:
