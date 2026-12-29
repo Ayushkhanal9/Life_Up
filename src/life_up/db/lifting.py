@@ -13,8 +13,18 @@ from sqlalchemy.orm import sessionmaker
 
 from life_up.core import lifting as rules
 from life_up.core import plan
+from life_up.core.notes import starter_note
 from life_up.db.fitness import FitnessService
-from life_up.db.models import AppFlag, Exercise, Routine, RoutineItem, SetLog, Workout, XpEvent
+from life_up.db.models import (
+    AppFlag,
+    Exercise,
+    ExerciseNote,
+    Routine,
+    RoutineItem,
+    SetLog,
+    Workout,
+    XpEvent,
+)
 
 
 @dataclass(frozen=True)
@@ -42,6 +52,7 @@ class PlannedExercise:
     reps: int
     last_sets: list[tuple[float, int]]  # what you did last time
     suggested: float | None  # the overload hint (None the first time)
+    note: str = ""  # your note, or the starter one
 
 
 @dataclass(frozen=True)
@@ -117,6 +128,27 @@ class LiftingService:
             s.flush()
             return e.id
 
+    # ---------- notes (v2.6) ----------
+
+    def note(self, exercise_id: int) -> str:
+        """Your note on an exercise, or its starter note if you never changed it."""
+        with self._sessions() as s:
+            mine = s.get(ExerciseNote, exercise_id)
+            return mine.text if mine else starter_note(s.get(Exercise, exercise_id).name)
+
+    def set_note(self, exercise_id: int, text: str) -> None:
+        """Save your note. Text equal to the starter note goes back to using the starter."""
+        text = text.strip()
+        with self._sessions.begin() as s:
+            mine = s.get(ExerciseNote, exercise_id)
+            if text == starter_note(s.get(Exercise, exercise_id).name):
+                if mine:
+                    s.delete(mine)
+            elif mine:
+                mine.text = text
+            else:
+                s.add(ExerciseNote(exercise_id=exercise_id, text=text))
+
     # ---------- routines ----------
 
     def routines(self) -> list[RoutineView]:
@@ -187,6 +219,7 @@ class LiftingService:
                     item.reps,
                     last,
                     rules.suggest_weight(last, item.reps),
+                    self.note(item.exercise_id),
                 )
             )
         return out

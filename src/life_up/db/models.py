@@ -203,6 +203,16 @@ class Exercise(Base):
     created_at: Mapped[datetime] = mapped_column(default=now)
 
 
+class ExerciseNote(Base):
+    """Your own note on an exercise (v2.6). No row = show the starter note; "" = you cleared it."""
+
+    __tablename__ = "exercise_notes"
+
+    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"), primary_key=True)
+    text: Mapped[str]
+    updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)
+
+
 class Routine(Base):
     """A saved workout plan, e.g. "Push day"."""
 

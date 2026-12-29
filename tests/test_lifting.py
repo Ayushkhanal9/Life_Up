@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from life_up.core import lifting as rules
+from life_up.core.notes import starter_note
 from life_up.db.database import make_engine
 from life_up.db.game import Game
 from life_up.health.records import HealthBatch, ImportedWorkout
@@ -145,3 +146,34 @@ def test_opening_weight_uses_history_first():
 def test_every_starter_weight_is_on_the_wheel():
     choices = set(rules.weight_choices())
     assert all(lb in choices for _, lb in rules.STARTER_WEIGHTS)
+
+
+def test_starter_notes_match_by_name():
+    assert "70°" in starter_note("Seated DB Shoulder Press")
+    assert "middle of your chest" in starter_note("Chest Press")
+    assert "past your hips" in starter_note("Cable Lateral Raise")
+    assert "past your hips" not in starter_note("DB Lateral Raise")
+    assert "Knee" in starter_note("Matrix Leg Curl")
+    assert starter_note("Something New") == ""
+
+
+def test_notes_are_editable_and_stick(game):
+    lifting = game.lifting
+    press = ex_id(game, "Chest Press")
+    starter = lifting.note(press)
+    assert starter == starter_note("Chest Press")
+
+    lifting.set_note(press, "  Seat on 4  ")
+    assert lifting.note(press) == "Seat on 4"
+    routine = lifting.save_routine("Test", [(press, 3, 10)])
+    assert lifting.plan(routine)[0].note == "Seat on 4"
+
+    lifting.set_note(press, "")  # cleared on purpose: the starter doesn't come back
+    assert lifting.note(press) == ""
+    lifting.set_note(press, starter)
+    assert lifting.note(press) == starter
+
+    custom = lifting.add_exercise("Something New")
+    assert lifting.note(custom) == ""
+    lifting.set_note(custom, "Slow")
+    assert lifting.note(custom) == "Slow"

@@ -2,7 +2,7 @@
 
 Live workout: each exercise shows what you did last time and the +5 lb hint,
 sets come pre-filled, a tap on a number turns its box into a scroll wheel (v2.2),
-you tick ✓ per set, a rest timer runs between sets, and Finish saves only the
+a small note button opens your form cues (v2.6), you tick ✓ per set, a rest timer runs between sets, and Finish saves only the
 ticked sets (as a lifting workout + its sets).
 """
 
@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 import flet as ft
 
 from life_up.core import lifting as rules
+from life_up.core.notes import starter_note
 from life_up.ui import theme as t
 from life_up.ui import wheel
 
@@ -252,11 +253,123 @@ class SetRow:
             self.block.screen.page.update()
 
 
+class NotePanel:
+    """An exercise's form note: hidden until its button is tapped, then opens under the header.
+
+    Tap the note to edit it. Every keystroke is saved, so finishing the workout
+    or locking the phone mid-edit loses nothing.
+    """
+
+    def __init__(self, screen, planned):
+        self.screen = screen
+        self.exercise_id = planned.exercise_id
+        self.starter = starter_note(planned.exercise)
+        self.text = planned.note
+        self.icon = ft.Icon(ft.Icons.STICKY_NOTE_2_OUTLINED, size=18)
+        self.button = ft.Container(
+            self.icon,
+            width=36,
+            height=36,
+            border_radius=10,
+            alignment=ft.Alignment.CENTER,
+            tooltip="Note",
+            on_click=self._toggle,
+        )
+        self.panel = ft.Container(
+            visible=False,
+            padding=ft.Padding.symmetric(horizontal=12, vertical=10),
+            border_radius=12,
+            bgcolor=ft.Colors.with_opacity(0.08, t.GOLD),
+            border=ft.Border.all(1, ft.Colors.with_opacity(0.25, t.GOLD)),
+        )
+        self._show_button()
+
+    def _show_button(self) -> None:
+        """Quiet until opened. A plus on the icon means there's no note yet."""
+        has_note = bool(self.text.strip())
+        self.icon.icon = ft.Icons.STICKY_NOTE_2_OUTLINED if has_note else ft.Icons.NOTE_ADD_OUTLINED
+        self.icon.color = t.GOLD if self.panel.visible else t.TEXT_DIM
+        self.button.bgcolor = ft.Colors.with_opacity(0.14, t.GOLD) if self.panel.visible else None
+
+    def _toggle(self, _e=None) -> None:
+        self.screen.wheels.close(update=False)
+        self.panel.visible = not self.panel.visible
+        if self.panel.visible and self.text.strip():
+            self._read()
+        elif self.panel.visible:
+            self._edit()  # nothing to read yet, so go straight to typing
+        self._show_button()
+        self.screen.page.update()
+
+    def _read(self) -> None:
+        self.panel.content = ft.Row(
+            [
+                ft.Text(self.text.strip(), size=13, color=t.TEXT, expand=True),
+                ft.Icon(ft.Icons.EDIT_OUTLINED, size=16, color=t.TEXT_DIM),
+            ],
+            spacing=10,
+            vertical_alignment=ft.CrossAxisAlignment.START,
+        )
+        self.panel.on_click = self._start_edit
+
+    def _start_edit(self, _e=None) -> None:
+        self._edit()
+        self.screen.page.update()
+
+    def _edit(self) -> None:
+        self.panel.on_click = None
+        field = ft.TextField(
+            value=self.text,
+            hint_text="Bench angle, grip, what to feel...",
+            hint_style=ft.TextStyle(color=t.TEXT_DIM),
+            autofocus=True,
+            multiline=True,
+            min_lines=2,
+            max_lines=8,
+            text_size=13,
+            dense=True,
+            border=ft.InputBorder.NONE,
+            content_padding=0,
+            on_change=lambda e: self._save(e.control.value),
+        )
+        buttons = [ft.Container(expand=True), ft.TextButton("Done", on_click=self._done)]
+        if self.starter:
+            buttons.insert(
+                0,
+                ft.TextButton(
+                    "Use starter note", on_click=self._reset, style=ft.ButtonStyle(color=t.TEXT_DIM)
+                ),
+            )
+        self.panel.content = ft.Column([field, ft.Row(buttons)], spacing=4, tight=True)
+
+    def _save(self, text: str) -> None:
+        self.text = text or ""
+        self.screen.app.game.lifting.set_note(self.exercise_id, self.text)
+        self._show_button()
+        self.screen.page.update()
+
+    def _reset(self, _e=None) -> None:
+        self._read_after(self.starter)
+
+    def _done(self, _e=None) -> None:
+        self._read_after(self.text)
+
+    def _read_after(self, text: str) -> None:
+        self._save(text)
+        if text.strip():
+            self._read()
+        else:  # an empty note has nothing to show
+            self.panel.visible = False
+            self._show_button()
+        self.screen.page.update()
+
+
 class ExerciseBlock:
     def __init__(self, screen, planned):
         self.screen = screen
         self.planned = planned
         self.unit = rules.timed_unit(planned.exercise)
+        self.note = NotePanel(screen, planned)
         self.rows: list[SetRow] = []
         self.rows_col = ft.Column(spacing=4)
         for i in range(planned.sets):
@@ -311,8 +424,9 @@ class ExerciseBlock:
                 ),
                 *([hint] if hint else []),
                 self.count,
+                self.note.button,
             ],
-            spacing=10,
+            spacing=8,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
         )
         columns = [
@@ -345,6 +459,7 @@ class ExerciseBlock:
             ft.Column(
                 [
                     header,
+                    self.note.panel,
                     ft.Container(ft.Row(columns, spacing=8), padding=ft.Padding.only(left=4, right=4, top=6)),
                     self.rows_col,
                     add_set,
