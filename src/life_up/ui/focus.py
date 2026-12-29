@@ -12,7 +12,11 @@ v1.9 adds:
   - a sunflower in a pot that grows one stage per finished session and blooms
     every 4th (rules in core/garden.py, art drawn by tools/sunflower_art.py),
   - soft, original background music while you focus (tools/make_focus_music.py)
-    and a chime when a session ends. The note button at the top mutes both.
+    and a chime when a session ends. The note button at the top mutes the music only.
+
+v2.5 adds iPhone notifications (FocusAlerts): a lock-screen banner while a
+session or break runs, and an alert with sound when it ends, even with the
+screen off. Words in core/focus_alerts.py, bridge in extensions/flet-notify.
 
 How it's built: the whole screen is one layer in `page.overlay`, on top of
 the tabs. Two small loops run while it's open: `_tick` (every second, updates
@@ -23,10 +27,11 @@ sways the plant).
 import asyncio
 import math
 import random
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import flet as ft
 
+from life_up.core import focus_alerts as words
 from life_up.core.garden import SET_SIZE, garden
 from life_up.ui import theme as t
 from life_up.ui.skill_tree import goal_role
@@ -96,7 +101,8 @@ class FocusSound:
         await self._safe(self.music.pause())
 
     async def ding(self) -> None:
-        if self.on and self.chime:
+        """The "timer went off" sound. Plays even with music muted (Ayush asked for it)."""
+        if self.chime:
             await self._safe(self.chime.play())
 
     async def silence(self) -> None:
@@ -107,6 +113,43 @@ class FocusSound:
         for a in (self.music, self.chime):
             if a and a in self.page.services:
                 self.page.services.remove(a)
+
+
+class FocusAlerts:
+    """iPhone notifications for the timer (v2.5), through the flet-notify extension.
+
+    When a phase starts we post a quiet "running" banner and schedule a "done"
+    one (with sound) for the end time. iOS delivers the scheduled one by itself,
+    so it works with the screen off or the app closed. Pausing, giving up or
+    closing the timer cancels them. On the Mac (no notifier) every call does nothing.
+    """
+
+    RUNNING, DONE = 101, 102  # fixed ids, so a new banner replaces the old one
+
+    def __init__(self, app):
+        self.n = getattr(app, "notifier", None)
+        self.asked = False
+
+    async def _safe(self, coro) -> None:
+        try:
+            await coro
+        except Exception as err:  # noqa: BLE001  never let a banner break the timer
+            print(f"Focus notification skipped: {err}")
+
+    async def phase(self, running: tuple[str, str], done: tuple[str, str], ends: datetime) -> None:
+        if not self.n:
+            return
+        if not self.asked:  # Apple's "Allow notifications?" sheet, first time only
+            self.asked = True
+            await self._safe(self.n.request_permission())
+        await self.clear()
+        await self._safe(self.n.show(self.RUNNING, *running))
+        await self._safe(self.n.schedule(self.DONE, *done, at=ends))
+
+    async def clear(self) -> None:
+        if self.n:
+            await self._safe(self.n.cancel(self.DONE))
+            await self._safe(self.n.cancel(self.RUNNING))
 
 
 class FocusScreen:
@@ -124,6 +167,7 @@ class FocusScreen:
         self.done_today = 0
         self.finished = app.game.stats.focus_count()  # all-time finished sessions
         self.session = garden(self.finished).session  # the set of 4 carries over between days
+        self.alerts = FocusAlerts(app)
         self.sound = FocusSound(self.page, app.game.setting("focus_sound", "on") == "on")
         height = self.page.height or 900  # smaller screens get a smaller ring and plant
         ring, self.plant_h = (180, 120) if height < 780 else (210, 150) if height < 900 else (260, 200)
@@ -477,14 +521,34 @@ class FocusScreen:
             self.page.update()
             await asyncio.sleep(1)
 
-    def _start_phase(self, phase: str, minutes: int) -> None:
+    def _start_phase(self, phase: str, minutes: int, start: datetime | None = None) -> None:
+        """Start a focus session or break. `start` is when it really began (default: now)."""
         self.phase, self.phase_minutes = phase, minutes
-        self.phase_start, self.paused_at, self.paused_seconds = datetime.now(), None, 0.0
+        self.phase_start, self.paused_at, self.paused_seconds = start or datetime.now(), None, 0.0
         self._show_locked()
         if phase == "focus":
             self.focus_started = self.phase_start
             self.page.run_task(self.sound.start)
+        self._notify()
         self._update_plant()
+
+    def _ends_at(self) -> datetime:
+        return datetime.now() + timedelta(seconds=self._remaining())
+
+    def _notify(self) -> None:
+        """(Re)post the lock-screen banner and schedule the end alert for this phase."""
+        ends = self._ends_at()
+        if ends <= datetime.now():
+            return
+        if self.phase == "focus":
+            long_break = self.session % SET_SIZE == 0
+            skill = self._skill()
+            running = words.focus_running(ends, self.session, skill.name if skill else None)
+            done = words.focus_done(self.finished + 1, LONG_BREAK_MIN if long_break else SHORT_BREAK_MIN)
+        else:
+            running = words.break_running(ends, self.phase_minutes)
+            done = words.break_done(garden(self.finished).session)
+        self.page.run_task(self.alerts.phase, running, done, ends)
 
     # ---------- the sunflower ----------
 
@@ -505,6 +569,7 @@ class FocusScreen:
         return self.dots
 
     def _phase_over(self) -> None:
+        ended = self.phase_start + timedelta(seconds=self.phase_minutes * 60 + self.paused_seconds)
         if self.phase == "focus":
             before = self.app.game.status()
             skill = self._skill()
@@ -523,8 +588,10 @@ class FocusScreen:
             self.app.after_xp_change(before)
             if skill:
                 self.app.check_skill_up(skill, before)
-            self._start_phase("break", LONG_BREAK_MIN if long_break else SHORT_BREAK_MIN)
+            # The break starts when the timer ran out, even if the phone was locked then.
+            self._start_phase("break", LONG_BREAK_MIN if long_break else SHORT_BREAK_MIN, start=ended)
         else:  # break over: wait for the next session
+            self.page.run_task(self.sound.ding)
             self._skip_break()
 
     # ---------- buttons ----------
@@ -535,11 +602,13 @@ class FocusScreen:
         elif self.paused_at is None:  # pause
             self.paused_at = datetime.now()
             self.page.run_task(self.sound.stop)
+            self.page.run_task(self.alerts.clear)
         else:  # resume
             self.paused_seconds += (datetime.now() - self.paused_at).total_seconds()
             self.paused_at = None
             if self.phase == "focus":
                 self.page.run_task(self.sound.start)
+            self._notify()  # new end time
         self._render()
         self.page.update()
 
@@ -553,6 +622,7 @@ class FocusScreen:
             self.phase, self.phase_start = "ready", None
             self._show_wheel()
             self.page.run_task(self.sound.stop)
+            self.page.run_task(self.alerts.clear)
             self._update_plant()
         elif self.phase == "break":  # "Skip break"
             self._skip_break()
@@ -576,6 +646,7 @@ class FocusScreen:
         self.page.update()
 
     def _skip_break(self) -> None:
+        self.page.run_task(self.alerts.clear)
         self.session = garden(self.finished).session
         self.phase, self.phase_start, self.phase_minutes = "ready", None, FOCUS_MIN
         self._show_wheel()
@@ -667,6 +738,7 @@ class FocusScreen:
     async def _remove(self) -> None:
         await asyncio.sleep(0.45)
         await self.sound.silence()
+        await self.alerts.clear()
         if self.layer in self.page.overlay:
             self.page.overlay.remove(self.layer)
         self._set_tabs(True)
