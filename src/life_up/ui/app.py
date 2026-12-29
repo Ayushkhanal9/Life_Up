@@ -50,6 +50,7 @@ class LifeUpApp:
         self.mobile = is_phone(page)  # phone layout: bottom tabs, one column of cards
         self.health_inbox = inbox_folder()  # iCloud Drive/Life Up: health files land here
         self.healthkit = None  # on iPhone: live Apple Health access (see start_healthkit)
+        self.notifier = None  # on iPhone: lock-screen banners for the Focus timer (start_notifier)
         self._syncing = False
         self.content = ft.Container(expand=True)
         self.rail = ft.NavigationRail(
@@ -388,6 +389,16 @@ class LifeUpApp:
         self.page.run_task(self.sync_iphone_health, True)
         return True
 
+    def start_notifier(self) -> None:
+        """On iPhone, set up local notifications (flet-notify) for the Focus timer."""
+        if not on_iphone(self.page):
+            return
+        try:
+            from flet_notify import Notifier  # only installed in the iPhone build
+        except ImportError:
+            return
+        self.notifier = Notifier()
+
     def _on_lifecycle(self, e: ft.AppLifecycleStateChangeEvent) -> None:
         if e.state == ft.AppLifecycleState.RESUME:  # back from another app: grab new workouts
             self.page.run_task(self.sync_iphone_health, True)
@@ -523,6 +534,7 @@ def main(page: ft.Page) -> None:
         app.check_mastery()  # remember today's tiers, so only new ones get a toast
         page.run_task(app.hero.idle_loop)
         page.run_task(app.midnight_watch)
+        app.start_notifier()
         if not app.start_healthkit():  # iPhone reads Health directly; the Mac watches the sync folder
             page.run_task(app.health_watch)
 

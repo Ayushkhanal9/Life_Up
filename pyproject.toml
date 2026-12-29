@@ -49,10 +49,11 @@ module = "main"
 [tool.flet.ios]
 bundle_id = "com.ayushkhanal9.lifeup"  # must match the App ID in your Apple Developer account
 team_id = "48QB5RYKH7"                # Edge Software LLC team (Xcode signing)
-dependencies = ["flet-healthkit"]     # only the iPhone build gets the HealthKit bridge
+dependencies = ["flet-healthkit", "flet-notify"]  # only the iPhone build gets these bridges
 
 [tool.flet.ios.dev_packages]
-flet-healthkit = "extensions/flet-healthkit"  # use the local copy in this repo
+flet-healthkit = "extensions/flet-healthkit"  # use the local copies in this repo
+flet-notify = "extensions/flet-notify"
 
 [tool.flet.ios.info]
 NSHealthShareUsageDescription = "Life Up reads your workouts, calories and weight to fill your Fitness page and give you XP."

@@ -1,0 +1,15 @@
+name: flet_notify
+description: Flet extension for local notifications with flutter_local_notifications.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: ">=1.17.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_local_notifications: ^23.2.0
+  timezone: ^0.11.0
+  flet: ^1.1.0
